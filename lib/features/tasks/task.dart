@@ -1,3 +1,13 @@
+enum TaskDifficulty { easy, medium, difficult }
+
+TaskDifficulty parseDifficulty(Object? value) {
+  if (value == null) return TaskDifficulty.medium;
+  for (final difficulty in TaskDifficulty.values) {
+    if (difficulty.name == value) return difficulty;
+  }
+  throw const FormatException('Invalid task difficulty.');
+}
+
 DateTime taskDate(DateTime date) => DateTime(date.year, date.month, date.day);
 
 class TaskDraft {
@@ -7,12 +17,16 @@ class TaskDraft {
     this.dueDate,
     this.notes,
     this.subject,
+    this.difficulty = TaskDifficulty.medium,
+    this.isCompleted = false,
   });
   final String id;
   final String title;
   final DateTime? dueDate;
   final String? notes;
   final String? subject;
+  final TaskDifficulty difficulty;
+  final bool isCompleted;
 
   Task confirm() {
     if (title.trim().isEmpty || dueDate == null) {
@@ -24,6 +38,8 @@ class TaskDraft {
       dueDate: dueDate!,
       notes: notes,
       subject: subject,
+      difficulty: difficulty,
+      isCompleted: false,
     );
   }
 }
@@ -35,6 +51,8 @@ class Task {
     required DateTime dueDate,
     String? notes,
     String? subject,
+    this.difficulty = TaskDifficulty.medium,
+    this.isCompleted = false,
   }) : title = title.trim(),
        dueDate = taskDate(dueDate),
        notes = notes == null || notes.trim().isEmpty ? null : notes.trim(),
@@ -48,12 +66,16 @@ class Task {
   final DateTime dueDate;
   final String? notes;
   final String? subject;
+  final TaskDifficulty difficulty;
+  final bool isCompleted;
   Map<String, dynamic> toMap() => {
     'title': title,
     'dueDate':
         '${dueDate.year.toString().padLeft(4, '0')}-${dueDate.month.toString().padLeft(2, '0')}-${dueDate.day.toString().padLeft(2, '0')}',
     'notes': notes,
     'subject': subject,
+    'difficulty': difficulty.name,
+    'isCompleted': isCompleted,
   };
 
   factory Task.fromMap(String id, Map<String, dynamic> data) {
@@ -61,6 +83,11 @@ class Task {
     final date = data['dueDate'];
     final notes = data['notes'];
     final subject = data['subject'];
+    final difficulty = parseDifficulty(data['difficulty']);
+    final completed = data['isCompleted'] ?? false;
+    if (completed is! bool) {
+      throw const FormatException('Invalid completion status.');
+    }
     if (title is! String ||
         title.trim().isEmpty ||
         date is! String ||
@@ -77,6 +104,8 @@ class Task {
       dueDate: parsed,
       notes: notes as String?,
       subject: subject as String?,
+      difficulty: difficulty,
+      isCompleted: completed,
     );
     if (task.toMap()['dueDate'] != date) {
       throw const FormatException('Invalid task date.');

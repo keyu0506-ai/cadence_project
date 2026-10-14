@@ -10,7 +10,7 @@ import '../features/auth/providers/auth_providers.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/power/presentation/screens/power_screen.dart';
 import '../features/profile/presentation/screens/profile_screen.dart';
-import '../features/recall/presentation/screens/recall_screen.dart';
+import '../features/check_in/check_in.dart';
 import '../features/schedule/presentation/screens/schedule_screen.dart';
 
 class AppRoutes {
@@ -21,7 +21,7 @@ class AppRoutes {
   static const capture = 'capture';
   static const schedule = 'schedule';
   static const power = 'power';
-  static const recall = 'recall';
+  static const checkIn = 'checkIn';
   static const profile = 'profile';
 }
 
@@ -41,7 +41,8 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         AsyncData(:final value) => value,
         _ => null,
       };
-      final isPublicRoute = state.matchedLocation == '/' ||
+      final isPublicRoute =
+          state.matchedLocation == '/' ||
           state.matchedLocation == '/sign-in' ||
           state.matchedLocation == '/sign-up';
 
@@ -56,78 +57,78 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       return null;
     },
     routes: [
-    GoRoute(
-      path: '/',
-      name: AppRoutes.welcome,
-      builder: (context, state) => const WelcomeScreen(),
-    ),
-    GoRoute(
-      path: '/sign-up',
-      name: AppRoutes.signUp,
-      builder: (context, state) => const SignUpScreen(),
-    ),
-    GoRoute(
-      path: '/sign-in',
-      name: AppRoutes.signIn,
-      builder: (context, state) => const SignInScreen(),
-    ),
-    GoRoute(
-      path: '/capture',
-      name: AppRoutes.capture,
-      builder: (context, state) => const CaptureScreen(),
-    ),
-    StatefulShellRoute.indexedStack(
-      builder: (context, state, navigationShell) {
-        return CadenceShell(navigationShell: navigationShell);
-      },
-      branches: [
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/home',
-              name: AppRoutes.home,
-              builder: (context, state) => const HomeScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/schedule',
-              name: AppRoutes.schedule,
-              builder: (context, state) => const ScheduleScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/power',
-              name: AppRoutes.power,
-              builder: (context, state) => const PowerScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/recall',
-              name: AppRoutes.recall,
-              builder: (context, state) => const RecallScreen(),
-            ),
-          ],
-        ),
-        StatefulShellBranch(
-          routes: [
-            GoRoute(
-              path: '/profile',
-              name: AppRoutes.profile,
-              builder: (context, state) => const ProfileScreen(),
-            ),
-          ],
-        ),
-      ],
-    ),
+      GoRoute(
+        path: '/',
+        name: AppRoutes.welcome,
+        builder: (context, state) => const WelcomeScreen(),
+      ),
+      GoRoute(
+        path: '/sign-up',
+        name: AppRoutes.signUp,
+        builder: (context, state) => const SignUpScreen(),
+      ),
+      GoRoute(
+        path: '/sign-in',
+        name: AppRoutes.signIn,
+        builder: (context, state) => const SignInScreen(),
+      ),
+      GoRoute(
+        path: '/capture',
+        name: AppRoutes.capture,
+        builder: (context, state) => const CaptureScreen(),
+      ),
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, navigationShell) {
+          return CadenceShell(navigationShell: navigationShell);
+        },
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/home',
+                name: AppRoutes.home,
+                builder: (context, state) => const HomeScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/schedule',
+                name: AppRoutes.schedule,
+                builder: (context, state) => const ScheduleScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/power',
+                name: AppRoutes.power,
+                builder: (context, state) => const PowerScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/check-in',
+                name: AppRoutes.checkIn,
+                builder: (context, state) => const CheckInScreen(),
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/profile',
+                name: AppRoutes.profile,
+                builder: (context, state) => const ProfileScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
     ],
   );
 

@@ -46,8 +46,8 @@ class CadenceBottomNavigationBar extends StatelessWidget {
             onTap: () => onDestinationSelected(2),
           ),
           _NavigationItem(
-            icon: Icons.sync_rounded,
-            label: 'Recall',
+            icon: Icons.fact_check_outlined,
+            label: 'Check-in',
             selected: selectedIndex == 3,
             onTap: () => onDestinationSelected(3),
           ),
@@ -137,7 +137,9 @@ class _FocusNavigationButton extends StatelessWidget {
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: selected ? const Color(0xFFE0D3FF) : const Color(0xFF2B176E),
+                color: selected
+                    ? const Color(0xFFE0D3FF)
+                    : const Color(0xFF2B176E),
                 width: 2,
               ),
               boxShadow: const [
@@ -148,7 +150,11 @@ class _FocusNavigationButton extends StatelessWidget {
                 ),
               ],
             ),
-            child: const Icon(Icons.bolt_rounded, color: Colors.white, size: 34),
+            child: const Icon(
+              Icons.bolt_rounded,
+              color: Colors.white,
+              size: 34,
+            ),
           ),
         ),
       ),

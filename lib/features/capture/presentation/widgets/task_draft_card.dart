@@ -26,6 +26,7 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
     String? subject,
     String? notes,
     DateTime? date,
+    TaskDifficulty? difficulty,
   }) {
     final draft = widget.draft;
     widget.onChanged(
@@ -35,6 +36,8 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
         subject: subject ?? draft.subject,
         notes: notes ?? draft.notes,
         dueDate: date ?? draft.dueDate,
+        difficulty: difficulty ?? draft.difficulty,
+        isCompleted: draft.isCompleted,
       ),
     );
   }
@@ -140,6 +143,30 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
                   onTap: _chooseDate,
                 ),
               ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(48, 12, 0, 0),
+            child: DropdownButtonFormField<TaskDifficulty>(
+              initialValue: draft.difficulty,
+              decoration: const InputDecoration(
+                labelText: 'Difficulty (AI estimate  -  editable)',
+              ),
+              items: TaskDifficulty.values
+                  .map(
+                    (level) => DropdownMenuItem(
+                      value: level,
+                      child: Text(switch (level) {
+                        TaskDifficulty.easy => 'Easy',
+                        TaskDifficulty.medium => 'Medium',
+                        TaskDifficulty.difficult => 'Difficult',
+                      }),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (value) {
+                if (value != null) _update(difficulty: value);
+              },
             ),
           ),
           if (_editing)

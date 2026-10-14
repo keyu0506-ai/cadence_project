@@ -4,11 +4,16 @@ import 'task.dart';
 abstract interface class TaskRepository {
   Stream<List<Task>> watchTasks(String userId);
   Future<void> saveTasks(String userId, List<Task> tasks);
+  Future<void> deleteTask(String userId, String taskId);
 }
 
 class FirestoreTaskRepository implements TaskRepository {
   FirestoreTaskRepository(this._firestore);
   final FirebaseFirestore _firestore;
+
+  @override
+  Future<void> deleteTask(String userId, String taskId) =>
+      _tasks(userId).doc(taskId).delete().timeout(const Duration(seconds: 20));
 
   CollectionReference<Map<String, dynamic>> _tasks(String userId) {
     if (userId.isEmpty) throw ArgumentError('A signed-in user is required.');

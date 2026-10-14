@@ -1,3 +1,4 @@
+import '../../../check_in/check_in.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,7 +34,7 @@ class HomeScreen extends ConsumerWidget {
           children: [
             _HomeHeader(username: username),
             const SizedBox(height: 14),
-            const _BrainTodayCard(),
+            const CheckInSummary(),
             const SizedBox(height: 12),
             const _NextFocusCard(),
             const SizedBox(height: 18),
@@ -151,232 +152,6 @@ class _HomeHeaderState extends State<_HomeHeader> with WidgetsBindingObserver {
               ),
             ),
           ],
-        ),
-      ],
-    );
-  }
-}
-
-class _BrainTodayCard extends StatelessWidget {
-  const _BrainTodayCard();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [Color(0xFF20184C), Color(0xFF13102F)],
-        ),
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x220E0A28),
-            blurRadius: 18,
-            offset: Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: const [
-          _SectionPill(
-            icon: Icons.psychology_rounded,
-            label: 'YOUR BRAIN TODAY',
-          ),
-          SizedBox(height: 18),
-          Text.rich(
-            TextSpan(
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 20,
-                height: 1.28,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.8,
-              ),
-              children: [
-                TextSpan(text: 'You slept well — focus peaks '),
-                TextSpan(
-                  text: '10am–1pm.',
-                  style: TextStyle(color: Color(0xFFB59BFF)),
-                ),
-                TextSpan(text: ' I front-loaded your hardest work there.'),
-              ],
-            ),
-          ),
-          SizedBox(height: 20),
-          Row(
-            children: [
-              Expanded(
-                child: _MetricCard(
-                  value: '7ʰ 40ᵐ',
-                  label: 'Sleep · deep',
-                  dotColor: Color(0xFF62C9A1),
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: _MetricCard(
-                  value: 'Calm',
-                  label: 'Mood · steady',
-                  dotColor: Color(0xFF9C83F6),
-                ),
-              ),
-              SizedBox(width: 10),
-              Expanded(
-                child: _MetricCard(
-                  value: 'High',
-                  label: 'Energy · AM',
-                  dotColor: Color(0xFFE58091),
-                ),
-              ),
-            ],
-          ),
-          SizedBox(height: 22),
-          _FocusCapacity(),
-        ],
-      ),
-    );
-  }
-}
-
-class _SectionPill extends StatelessWidget {
-  const _SectionPill({required this.icon, required this.label});
-
-  final IconData icon;
-  final String label;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.12),
-        borderRadius: BorderRadius.circular(22),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, color: const Color(0xFFB59BFF), size: 21),
-          const SizedBox(width: 9),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-              letterSpacing: 0.4,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({
-    required this.value,
-    required this.label,
-    required this.dotColor,
-  });
-
-  final String value;
-  final String label;
-  final Color dotColor;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 16, 8, 14),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            value,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 17,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 5),
-          Row(
-            children: [
-              Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: dotColor,
-                  shape: BoxShape.circle,
-                ),
-              ),
-              const SizedBox(width: 7),
-              Flexible(
-                child: Text(
-                  label,
-                  style: const TextStyle(
-                    color: Color(0xFFC1BCD0),
-                    fontSize: 11,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _FocusCapacity extends StatelessWidget {
-  const _FocusCapacity();
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      children: [
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Expanded(
-              child: Text(
-                'Predicted focus capacity',
-                style: TextStyle(
-                  color: Color(0xFFD9D4E6),
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            SizedBox(width: 8),
-            Text(
-              '82%',
-              style: TextStyle(
-                color: Color(0xFFB59BFF),
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(10),
-          child: const LinearProgressIndicator(
-            value: 0.82,
-            minHeight: 14,
-            color: Color(0xFFE8778D),
-            backgroundColor: Color(0xFF3D375B),
-          ),
         ),
       ],
     );
@@ -586,7 +361,8 @@ class _TaskList extends ConsumerWidget {
                       .clamp(112.0, 180.0)
                       .toDouble();
                   return SizedBox(
-                    height: 104,
+                    height:
+                        148 * MediaQuery.textScalerOf(context).scale(12) / 12,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       itemCount: tasks.length,
@@ -625,52 +401,99 @@ const _deadlineGradients = [
 ];
 
 void _showTaskDetails(BuildContext context, Task task) {
-  showModalBottomSheet<void>(
+  showDialog<void>(
     context: context,
-    showDragHandle: true,
-    backgroundColor: const Color(0xFFF7F5FF),
-    isScrollControlled: true,
-    builder: (context) => SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 4, 24, 32),
+    builder: (context) => AlertDialog(
+      alignment: Alignment.center,
+      backgroundColor: const Color(0xFFF7F5FF),
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: const TextStyle(
+        color: Color(0xFF17112F),
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+      ),
+      contentTextStyle: const TextStyle(
+        color: Color(0xFF403652),
+        fontSize: 16,
+        height: 1.5,
+      ),
+      scrollable: true,
+      title: Text(task.title),
+      content: SizedBox(
+        width: 440,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              task.title,
-              style: const TextStyle(
-                color: Color(0xFF17112F),
-                fontSize: 22,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
+            _TaskLabels(task: task),
             const SizedBox(height: 12),
-            if (task.subject != null)
-              Text(
-                task.subject!,
-                style: const TextStyle(
-                  color: Color(0xFF7544E5),
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            const SizedBox(height: 8),
             Text(
               'Due ${MaterialLocalizations.of(context).formatFullDate(task.dueDate)}',
-              style: const TextStyle(color: Color(0xFF766C8D)),
             ),
             if (task.notes != null) ...[
               const SizedBox(height: 16),
-              Text(
-                task.notes!,
-                style: const TextStyle(color: Color(0xFF514965), height: 1.5),
-              ),
+              Text(task.notes!, style: const TextStyle(height: 1.5)),
             ],
           ],
         ),
       ),
+      actions: [
+        FilledButton(
+          style: FilledButton.styleFrom(
+            backgroundColor: const Color(0xFF6226C5),
+            foregroundColor: Colors.white,
+            minimumSize: const Size(88, 48),
+          ),
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     ),
   );
+}
+
+class _TaskLabels extends StatelessWidget {
+  const _TaskLabels({required this.task, this.onDark = false});
+  final Task task;
+  final bool onDark;
+
+  @override
+  Widget build(BuildContext context) {
+    final difficulty = switch (task.difficulty) {
+      TaskDifficulty.easy => 'Easy',
+      TaskDifficulty.medium => 'Medium',
+      TaskDifficulty.difficult => 'Difficult',
+    };
+    return Wrap(
+      spacing: 5,
+      runSpacing: 4,
+      children: [
+        for (final label in [
+          if (task.subject != null) task.subject!,
+          difficulty,
+        ])
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+            decoration: BoxDecoration(
+              color: onDark
+                  ? Colors.white.withValues(alpha: 0.18)
+                  : const Color(0xFFEEE6FF),
+              borderRadius: BorderRadius.circular(6),
+            ),
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                color: onDark ? Colors.white : const Color(0xFF7544E5),
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _TodayTaskRow extends StatelessWidget {
@@ -761,29 +584,8 @@ class _TodayTaskRow extends StatelessWidget {
                                 ),
                               ),
                             ],
-                            if (task.subject != null) ...[
-                              const SizedBox(height: 5),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 7,
-                                  vertical: 3,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: color.withValues(alpha: 0.10),
-                                  borderRadius: BorderRadius.circular(6),
-                                ),
-                                child: Text(
-                                  task.subject!,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: color,
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ],
+                            const SizedBox(height: 5),
+                            _TaskLabels(task: task),
                           ],
                         ),
                       ),
@@ -866,16 +668,7 @@ class _UpcomingTaskCard extends StatelessWidget {
                     ],
                   ),
                   const Spacer(),
-                  if (task.subject != null)
-                    Text(
-                      task.subject!,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFEAE1FF),
-                        fontSize: 10,
-                      ),
-                    ),
+                  _TaskLabels(task: task, onDark: true),
                   const SizedBox(height: 5),
                   Text(
                     '$date · ${days}d',

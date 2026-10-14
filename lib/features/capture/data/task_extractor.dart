@@ -103,6 +103,7 @@ class CloudTaskExtractor implements TaskExtractor {
         dueDate: date,
         subject: row['subject'] as String?,
         notes: row['notes'] as String?,
+        difficulty: parseDifficulty(row['difficulty']),
       );
     }).toList();
   }

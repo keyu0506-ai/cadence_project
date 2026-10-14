@@ -1,3 +1,5 @@
+import 'package:cadence_project/features/check_in/check_in.dart';
+import 'check_in_test.dart' show MemoryCheckIns;
 import 'package:cadence_project/features/capture/data/task_extractor.dart';
 import 'package:cadence_project/features/capture/data/demo_task_extractor.dart';
 import 'dart:async';
@@ -25,6 +27,12 @@ final identityProvider = NotifierProvider<TestIdentity, String?>(
 // A controlled repository lets UI tests exercise acknowledgements and failures
 // without Firebase credentials. Live Firestore checks are documented separately.
 class TestTaskRepository implements TaskRepository {
+  @override
+  Future<void> deleteTask(String userId, String taskId) async {
+    rows[userId]?.remove(taskId);
+    changes.add(null);
+  }
+
   final rows = <String, Map<String, Task>>{};
   final changes = StreamController<void>.broadcast();
   final attempts = <List<Task>>[];
@@ -60,6 +68,11 @@ class TestTaskRepository implements TaskRepository {
 ProviderContainer containerFor(TestTaskRepository repository) =>
     ProviderContainer(
       overrides: [
+        checkInRepositoryProvider.overrideWith((ref) {
+          final repo = MemoryCheckIns();
+          ref.onDispose(repo.changes.close);
+          return repo;
+        }),
         taskExtractorProvider.overrideWithValue(DemoTaskExtractor()),
         authStateProvider.overrideWith((ref) => const Stream.empty()),
         taskUserIdProvider.overrideWith((ref) => ref.watch(identityProvider)),
@@ -89,6 +102,8 @@ void main() {
       'dueDate': '2026-09-16',
       'notes': 'chapter 1',
       'subject': 'AP Bio',
+      'difficulty': 'medium',
+      'isCompleted': false,
     });
     final restored = Task.fromMap('1', task.toMap());
     expect(restored.id, task.id);
@@ -199,7 +214,10 @@ void main() {
       await tester.ensureVisible(find.byType(Checkbox).last);
       await tester.tap(find.byType(Checkbox).last);
       await tester.pumpAndSettle();
-      final addButton = find.widgetWithText(FilledButton, 'Add 4 to my schedule');
+      final addButton = find.widgetWithText(
+        FilledButton,
+        'Add 4 to my schedule',
+      );
       expect(tester.widget<FilledButton>(addButton).onPressed, isNull);
       expect(repository.attempts, isEmpty);
       await tester.tap(find.byType(Checkbox).last);

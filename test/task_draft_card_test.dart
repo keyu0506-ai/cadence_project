@@ -36,11 +36,17 @@ void main() {
       expect(find.byType(TextFormField), findsNothing);
       expect(find.text('Deadline required'), findsOneWidget);
       expect(tester.takeException(), isNull);
+      await tester.tap(find.byType(DropdownButtonFormField<TaskDifficulty>));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Difficult').last);
+      await tester.pumpAndSettle();
+      expect(draft.difficulty, TaskDifficulty.difficult);
       await tester.tap(find.byTooltip('Edit task'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).at(1), 'Chemistry');
       await tester.pump();
       expect(draft.subject, 'Chemistry');
+      expect(draft.difficulty, TaskDifficulty.difficult);
       expect(draft.title, 'Read Ch. 9 & annotate (pp. 142–161)');
       await tester.tap(find.byTooltip('Done editing task'));
       await tester.pumpAndSettle();
