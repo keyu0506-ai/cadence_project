@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const {extractTasksForRequest, validateInput, validateOutput} = require('./task-extraction');
 
 const context = {currentDate: '2026-10-07', timeZone: 'America/Los_Angeles', utcOffsetMinutes: -420};
-const task = {difficulty: 'medium', title: 'Read chapter 3', subject: 'Biology', dueDate: '2026-10-12', notes: null};
+const task = {estimatedMinutes: 30, difficulty: 'medium', title: 'Read chapter 3', subject: 'Biology', dueDate: '2026-10-12', notes: null};
 const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=';
 
 test('Rejects unauthenticated calls before touching OpenAI', async () => {
@@ -33,6 +33,10 @@ test('Allows no tasks and unknown deadlines; rejects invented calendar dates', (
   assert.equal(validateOutput({tasks: [{...task, dueDate: null}]}).tasks[0].dueDate, null);
   assert.throws(() => validateOutput({tasks: [{...task, dueDate: '2026-02-30'}]}), {code: 'data-loss'});
   assert.throws(() => validateOutput({tasks: [{...task, subject: 123}]}), {code: 'data-loss'});
+  assert.equal(validateOutput({tasks: [{...task, estimatedMinutes: null}]}).tasks[0].estimatedMinutes, null);
+  for (const estimatedMinutes of [0, -5, 1.5, '30', 10081]) {
+    assert.throws(() => validateOutput({tasks: [{...task, estimatedMinutes}]}), {code: 'data-loss'});
+  }
   assert.throws(() => validateOutput({tasks: [{...task, difficulty: 'urgent'}]}), {code: 'data-loss'});
   assert.equal(validateOutput({tasks: [{...task, difficulty: 'difficult'}]}).tasks[0].difficulty, 'difficult');
 });

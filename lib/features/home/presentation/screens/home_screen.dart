@@ -426,6 +426,10 @@ void _showTaskDetails(BuildContext context, Task task) {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _TaskLabels(task: task),
+            const SizedBox(height: 8),
+            Text(
+              'Estimated duration: ${formatDuration(task.estimatedMinutes)}',
+            ),
             const SizedBox(height: 12),
             Text(
               'Due ${MaterialLocalizations.of(context).formatFullDate(task.dueDate)}',

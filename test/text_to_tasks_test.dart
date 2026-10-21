@@ -104,6 +104,7 @@ void main() {
       'subject': 'AP Bio',
       'difficulty': 'medium',
       'isCompleted': false,
+      'estimatedMinutes': null,
     });
     final restored = Task.fromMap('1', task.toMap());
     expect(restored.id, task.id);

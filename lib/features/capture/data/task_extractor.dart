@@ -104,6 +104,7 @@ class CloudTaskExtractor implements TaskExtractor {
         subject: row['subject'] as String?,
         notes: row['notes'] as String?,
         difficulty: parseDifficulty(row['difficulty']),
+        estimatedMinutes: parseEstimatedMinutes(row['estimatedMinutes']),
       );
     }).toList();
   }

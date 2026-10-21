@@ -26,6 +26,53 @@ class MemoryCheckIns implements CheckInRepository {
 }
 
 void main() {
+  test(
+    'Wake time shifts windows and supports midnight crossing and legacy data',
+    () {
+      final morning = DailyCheckIn(
+        sleepMinutes: 480,
+        quality: 5,
+        moods: {'Energized'},
+        wakeMinutes: 420,
+      );
+      final night = DailyCheckIn(
+        sleepMinutes: 480,
+        quality: 5,
+        moods: {'Energized'},
+        wakeMinutes: 1380,
+      );
+      expect(morning.windowStart, 9);
+      expect(morning.windowEnd, 11);
+      expect(night.peakHour, 26);
+      expect(night.focusAt(26), morning.focusAt(10));
+      expect(DailyCheckIn.fromMap(night.toMap()).wakeMinutes, 1380);
+      expect(
+        DailyCheckIn.fromMap({
+          'sleepMinutes': 480,
+          'quality': 3,
+          'moods': ['Calm'],
+          'modelVersion': 1,
+        }).wakeMinutes,
+        isNull,
+      );
+      expect(
+        () => DailyCheckIn(
+          sleepMinutes: 480,
+          quality: 3,
+          moods: {'Calm'},
+          wakeMinutes: 1440,
+        ),
+        throwsFormatException,
+      );
+      final low = DailyCheckIn(
+        sleepMinutes: 180,
+        quality: 1,
+        moods: {'Tired'},
+        wakeMinutes: 420,
+      );
+      expect(low.windowHours, 1);
+    },
+  );
   testWidgets('Focus graph uses the selected day and handles missing data', (
     tester,
   ) async {
@@ -48,7 +95,12 @@ void main() {
     await repo.save(
       'user',
       checkInDate(day),
-      DailyCheckIn(sleepMinutes: 480, quality: 5, moods: {'Calm'}),
+      DailyCheckIn(
+        sleepMinutes: 480,
+        wakeMinutes: 420,
+        quality: 5,
+        moods: {'Calm'},
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('Estimated focus'), findsOneWidget);
@@ -56,9 +108,15 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   test('Energy is bounded and moods are averaged; entries round trip', () {
-    final low = DailyCheckIn(sleepMinutes: 180, quality: 1, moods: {'Tired'});
+    final low = DailyCheckIn(
+      sleepMinutes: 180,
+      wakeMinutes: 420,
+      quality: 1,
+      moods: {'Tired'},
+    );
     final high = DailyCheckIn(
       sleepMinutes: 480,
+      wakeMinutes: 420,
       quality: 5,
       moods: {'Calm', 'Energized'},
     );
@@ -67,7 +125,12 @@ void main() {
     expect(high.focusAt(11), greaterThan(low.focusAt(11)));
     expect(DailyCheckIn.fromMap(high.toMap()).moods, {'Calm', 'Energized'});
     expect(
-      () => DailyCheckIn(sleepMinutes: 480, quality: 3, moods: {}),
+      () => DailyCheckIn(
+        sleepMinutes: 480,
+        wakeMinutes: 420,
+        quality: 3,
+        moods: {},
+      ),
       throwsFormatException,
     );
     expect(
@@ -94,16 +157,40 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Choose wake-up time'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(find.text('Choose wake-up time'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('OK'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Good'));
       await tester.tap(find.text('Good'));
       await tester.tap(find.text('Calm'));
       await tester.tap(find.text('Energized'));
-      await tester.ensureVisible(find.text('Save check-in'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Save check-in'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Save check-in'));
       await tester.pumpAndSettle();
       expect(repo.values.values.single.moods, {'Calm', 'Energized'});
-      await tester.ensureVisible(find.text('Tired'));
+      await tester.scrollUntilVisible(
+        find.text('Tired'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Tired'));
-      await tester.ensureVisible(find.text('Save check-in'));
+      await tester.pumpAndSettle();
+      await tester.scrollUntilVisible(
+        find.text('Save check-in'),
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(find.text('Save check-in'));
       await tester.pumpAndSettle();
       expect(repo.values.length, 1);

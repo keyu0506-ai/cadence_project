@@ -46,6 +46,9 @@ void main() {
       await tester.enterText(find.byType(TextFormField).at(1), 'Chemistry');
       await tester.pump();
       expect(draft.subject, 'Chemistry');
+      await tester.enterText(find.byType(TextFormField).at(3), '90');
+      await tester.pump();
+      expect(draft.estimatedMinutes, 90);
       expect(draft.difficulty, TaskDifficulty.difficult);
       expect(draft.title, 'Read Ch. 9 & annotate (pp. 142–161)');
       await tester.tap(find.byTooltip('Done editing task'));

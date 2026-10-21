@@ -1,3 +1,28 @@
+const maxEstimatedMinutes = 10080;
+int? parseEstimatedMinutes(Object? value) {
+  if (value == null) return null;
+  if (value is! int || value < 1 || value > maxEstimatedMinutes) {
+    throw const FormatException(
+      'Estimated duration must be 1–10080 whole minutes.',
+    );
+  }
+  return value;
+}
+
+String? validateDuration(String? value) {
+  if (value == null || value.trim().isEmpty) return null;
+  final minutes = int.tryParse(value.trim());
+  return minutes == null || minutes < 1 || minutes > maxEstimatedMinutes
+      ? 'Enter 1–10080 whole minutes, or leave blank'
+      : null;
+}
+
+String formatDuration(int? minutes) {
+  if (minutes == null) return 'Duration not estimated';
+  if (minutes < 60) return '$minutes min';
+  return '${minutes ~/ 60} hr${minutes % 60 == 0 ? "" : " ${minutes % 60} min"}';
+}
+
 enum TaskDifficulty { easy, medium, difficult }
 
 TaskDifficulty parseDifficulty(Object? value) {
@@ -19,6 +44,7 @@ class TaskDraft {
     this.subject,
     this.difficulty = TaskDifficulty.medium,
     this.isCompleted = false,
+    this.estimatedMinutes,
   });
   final String id;
   final String title;
@@ -27,6 +53,7 @@ class TaskDraft {
   final String? subject;
   final TaskDifficulty difficulty;
   final bool isCompleted;
+  final int? estimatedMinutes;
 
   Task confirm() {
     if (title.trim().isEmpty || dueDate == null) {
@@ -40,6 +67,7 @@ class TaskDraft {
       subject: subject,
       difficulty: difficulty,
       isCompleted: false,
+      estimatedMinutes: estimatedMinutes,
     );
   }
 }
@@ -53,12 +81,14 @@ class Task {
     String? subject,
     this.difficulty = TaskDifficulty.medium,
     this.isCompleted = false,
+    this.estimatedMinutes,
   }) : title = title.trim(),
        dueDate = taskDate(dueDate),
        notes = notes == null || notes.trim().isEmpty ? null : notes.trim(),
        subject = subject == null || subject.trim().isEmpty
            ? null
            : subject.trim() {
+    parseEstimatedMinutes(estimatedMinutes);
     if (this.title.isEmpty) throw ArgumentError('A title is required.');
   }
   final String id;
@@ -68,6 +98,7 @@ class Task {
   final String? subject;
   final TaskDifficulty difficulty;
   final bool isCompleted;
+  final int? estimatedMinutes;
   Map<String, dynamic> toMap() => {
     'title': title,
     'dueDate':
@@ -76,6 +107,7 @@ class Task {
     'subject': subject,
     'difficulty': difficulty.name,
     'isCompleted': isCompleted,
+    'estimatedMinutes': estimatedMinutes,
   };
 
   factory Task.fromMap(String id, Map<String, dynamic> data) {
@@ -106,6 +138,7 @@ class Task {
       subject: subject as String?,
       difficulty: difficulty,
       isCompleted: completed,
+      estimatedMinutes: parseEstimatedMinutes(data['estimatedMinutes']),
     );
     if (task.toMap()['dueDate'] != date) {
       throw const FormatException('Invalid task date.');

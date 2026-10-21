@@ -475,6 +475,7 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
             [
               if (task.subject != null) task.subject!,
               task.difficulty.name,
+              formatDuration(task.estimatedMinutes),
             ].join(' · '),
           ),
           leading: CircleAvatar(
@@ -575,6 +576,9 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
   late final TextEditingController _notes = TextEditingController(
     text: widget.task?.notes,
   );
+  late final TextEditingController _duration = TextEditingController(
+    text: widget.task?.estimatedMinutes?.toString(),
+  );
   late DateTime _date = widget.date;
   late TaskDifficulty _difficulty =
       widget.task?.difficulty ?? TaskDifficulty.medium;
@@ -595,6 +599,7 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
     _title.dispose();
     _subject.dispose();
     _notes.dispose();
+    _duration.dispose();
     super.dispose();
   }
 
@@ -621,6 +626,7 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
           subject: _subject.text,
           notes: _notes.text,
           difficulty: _difficulty,
+          estimatedMinutes: int.tryParse(_duration.text.trim()),
           isCompleted: widget.task?.isCompleted ?? false,
         ),
       ]);
@@ -705,6 +711,15 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
                   decoration: const InputDecoration(
                     labelText: 'Notes (optional)',
                   ),
+                ),
+                TextFormField(
+                  controller: _duration,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(
+                    labelText: 'Estimated duration (minutes)',
+                    helperText: 'Active working time; optional',
+                  ),
+                  validator: validateDuration,
                 ),
                 if (_error != null)
                   Text(_error!, style: const TextStyle(color: Colors.red)),

@@ -20,6 +20,7 @@ class TaskDraftCard extends StatefulWidget {
 
 class _TaskDraftCardState extends State<TaskDraftCard> {
   bool _editing = false;
+  bool _invalidDuration = false;
 
   void _update({
     String? title,
@@ -27,6 +28,8 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
     String? notes,
     DateTime? date,
     TaskDifficulty? difficulty,
+    int? estimatedMinutes,
+    bool updateDuration = false,
   }) {
     final draft = widget.draft;
     widget.onChanged(
@@ -38,6 +41,9 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
         dueDate: date ?? draft.dueDate,
         difficulty: difficulty ?? draft.difficulty,
         isCompleted: draft.isCompleted,
+        estimatedMinutes: updateDuration
+            ? estimatedMinutes
+            : draft.estimatedMinutes,
       ),
     );
   }
@@ -103,7 +109,10 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
               ),
               IconButton(
                 tooltip: _editing ? 'Done editing task' : 'Edit task',
-                onPressed: () => setState(() => _editing = !_editing),
+                onPressed: () {
+                  if (_editing && _invalidDuration) return;
+                  setState(() => _editing = !_editing);
+                },
                 icon: Icon(
                   _editing ? Icons.check_rounded : Icons.edit_outlined,
                   size: 18,
@@ -169,6 +178,16 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
               },
             ),
           ),
+          Padding(
+            padding: const EdgeInsets.only(left: 48, top: 8),
+            child: TextButton.icon(
+              onPressed: () => setState(() => _editing = true),
+              icon: const Icon(Icons.schedule, size: 16),
+              label: Text(
+                '${formatDuration(draft.estimatedMinutes)} · edit estimate',
+              ),
+            ),
+          ),
           if (_editing)
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 16, 4, 0),
@@ -203,6 +222,26 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
                       labelText: 'Notes (optional)',
                     ),
                     onChanged: (value) => _update(notes: value),
+                  ),
+                  TextFormField(
+                    initialValue: draft.estimatedMinutes?.toString(),
+                    autovalidateMode: AutovalidateMode.onUserInteraction,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(
+                      labelText: 'Estimated duration (minutes)',
+                      helperText: 'Active working time; optional',
+                    ),
+                    validator: (value) =>
+                        widget.selected ? validateDuration(value) : null,
+                    onChanged: (value) {
+                      _invalidDuration = validateDuration(value) != null;
+                      if (validateDuration(value) == null) {
+                        _update(
+                          estimatedMinutes: int.tryParse(value.trim()),
+                          updateDuration: true,
+                        );
+                      }
+                    },
                   ),
                 ],
               ),
