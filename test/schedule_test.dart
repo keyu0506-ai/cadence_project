@@ -1,4 +1,6 @@
 import 'package:cadence_project/features/check_in/check_in.dart';
+import 'package:cadence_project/features/schedule/daily_plan.dart';
+import 'daily_plan_test.dart' show MemoryPlans;
 import 'check_in_test.dart' show MemoryCheckIns;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -27,6 +29,11 @@ void main() {
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            planRepositoryProvider.overrideWith((ref) {
+              final plans = MemoryPlans();
+              ref.onDispose(plans.changes.close);
+              return plans;
+            }),
             checkInRepositoryProvider.overrideWith((ref) {
               final repo = MemoryCheckIns();
               ref.onDispose(repo.changes.close);
@@ -59,6 +66,16 @@ void main() {
       await tester.tap(day);
       await tester.pumpAndSettle();
       expect(find.text('Add task'), findsOneWidget);
+      await tester.tap(find.byTooltip('Mark done'));
+      await tester.pumpAndSettle();
+      expect(repo.rows['user']!.values.single.isCompleted, isTrue);
+      expect(
+        tester.widget<Text>(find.text('Calendar task').last).style!.decoration,
+        TextDecoration.lineThrough,
+      );
+      await tester.tap(find.byTooltip('Undo completion'));
+      await tester.pumpAndSettle();
+      expect(repo.rows['user']!.values.single.isCompleted, isFalse);
       await tester.tap(find.text('Calendar task').last);
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField).first, 'Edited task');
@@ -76,7 +93,25 @@ void main() {
       await tester.tap(find.text('Smart Plan'));
       await tester.pumpAndSettle();
       expect(find.byTooltip('Previous month'), findsNothing);
-      expect(find.text('No tasks due on this day.'), findsOneWidget);
+      for (var i = 0; i < today.weekday - 1; i++) {
+        expect(
+          tester.widget<InkWell>(find.byKey(ValueKey('smart-day-$i'))).onTap,
+          isNull,
+        );
+      }
+      expect(
+        tester
+            .widget<InkWell>(
+              find.byKey(ValueKey('smart-day-${today.weekday - 1}')),
+            )
+            .onTap,
+        isNotNull,
+      );
+
+      expect(
+        find.text('Check in to personalize today’s plan.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     },
   );

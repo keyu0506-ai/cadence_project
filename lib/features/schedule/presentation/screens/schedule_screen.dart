@@ -1,3 +1,5 @@
+import '../../week_plan.dart';
+import '../../daily_plan.dart';
 import '../../../check_in/check_in.dart';
 import 'dart:async';
 import 'dart:math';
@@ -5,6 +7,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../tasks/task.dart';
 import '../../../tasks/tasks_provider.dart';
+
+int compareCalendarTasks(Task a, Task b) {
+  if (a.isCompleted != b.isCompleted) return a.isCompleted ? 1 : -1;
+  final titleOrder = a.title.compareTo(b.title);
+  return titleOrder != 0 ? titleOrder : a.id.compareTo(b.id);
+}
 
 DateTime weekStart(DateTime date) =>
     taskDate(date).subtract(Duration(days: date.weekday - 1));
@@ -38,7 +46,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     final now = taskDate(DateTime.now());
     if (now == _today) return;
     setState(() {
-      if (weekStart(now) != weekStart(_today) || _day == _today) _day = now;
+      if (weekStart(now) != weekStart(_today) || _day.isBefore(now)) _day = now;
       _today = now;
     });
   }
@@ -67,7 +75,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
         ),
       ),
       child: Builder(
-        builder: (context) => ColoredBox(
+        builder: (context) => Material(
+          textStyle: Theme.of(
+            context,
+          ).textTheme.bodyMedium!.copyWith(color: const Color(0xFF241B35)),
           color: const Color(0xFFF7F5FF),
           child: ListView(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
@@ -222,7 +233,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                     final inMonth = date.month == _month.month;
                     final today = date == _today;
                     final due = tasks.where((t) => t.dueDate == date).toList()
-                      ..sort((a, b) => a.title.compareTo(b.title));
+                      ..sort(compareCalendarTasks);
                     return Material(
                       color: inMonth ? Colors.white : const Color(0xFFF4F2F7),
                       child: InkWell(
@@ -304,10 +315,15 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                                             task.title,
                                             maxLines: 1,
                                             overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
+                                            style: TextStyle(
                                               fontSize: 11,
                                               fontWeight: FontWeight.w500,
-                                              color: ink,
+                                              color: task.isCompleted
+                                                  ? const Color(0xFF655B70)
+                                                  : ink,
+                                              decoration: task.isCompleted
+                                                  ? TextDecoration.lineThrough
+                                                  : null,
                                             ),
                                           ),
                                         ),
@@ -345,8 +361,6 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
 
   Widget _smartView(List<Task> tasks) {
     final monday = weekStart(_today);
-    final due = tasks.where((t) => t.dueDate == _day).toList()
-      ..sort((a, b) => a.title.compareTo(b.title));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -362,8 +376,12 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                         : Colors.white,
                     borderRadius: BorderRadius.circular(12),
                     child: InkWell(
-                      onTap: () =>
-                          setState(() => _day = monday.add(Duration(days: i))),
+                      key: ValueKey('smart-day-$i'),
+                      onTap: monday.add(Duration(days: i)).isBefore(_today)
+                          ? null
+                          : () => setState(
+                              () => _day = monday.add(Duration(days: i)),
+                            ),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 16),
                         child: Column(
@@ -373,6 +391,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                               style: TextStyle(
                                 color: _day == monday.add(Duration(days: i))
                                     ? Colors.white
+                                    : monday
+                                          .add(Duration(days: i))
+                                          .isBefore(_today)
+                                    ? const Color(0xFF8B8497)
                                     : Colors.black87,
                               ),
                             ),
@@ -381,6 +403,10 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                               style: TextStyle(
                                 color: _day == monday.add(Duration(days: i))
                                     ? Colors.white
+                                    : monday
+                                          .add(Duration(days: i))
+                                          .isBefore(_today)
+                                    ? const Color(0xFF8B8497)
                                     : Colors.black87,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -394,6 +420,14 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
               ),
           ],
         ),
+        if (_day == _today)
+          WeekPlanButton(
+            key: ValueKey(
+              'week-${ref.watch(taskUserIdProvider)}-${checkInDate(_today)}',
+            ),
+            today: _today,
+            tasks: tasks,
+          ),
         FocusCurve(date: _day),
         const SizedBox(height: 20),
         Text(
@@ -401,12 +435,15 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
-        const Text(
-          'Optimized work sessions are not available yet. Tasks due on this day are shown below.',
+        DailyPlanView(
+          key: ValueKey(
+            '${ref.watch(taskUserIdProvider)}-${checkInDate(_day)}',
+          ),
+          date: _day,
+          today: _today,
+          tasks: tasks,
+          taskBuilder: (task) => _TaskTile(key: ValueKey(task.id), task: task),
         ),
-        const SizedBox(height: 12),
-        if (due.isEmpty) const Text('No tasks due on this day.'),
-        for (final task in due) _TaskTile(key: ValueKey(task.id), task: task),
       ],
     );
   }
@@ -423,6 +460,29 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
   bool _deleting = false;
   String? _error;
   Task get task => widget.task;
+  Future<void> _toggleComplete() async {
+    final owner = ref.read(taskUserIdProvider);
+    if (_deleting || owner == null) return;
+    setState(() {
+      _deleting = true;
+      _error = null;
+    });
+    try {
+      await ref.read(taskRepositoryProvider).saveTasks(owner, [
+        Task.fromMap(task.id, {
+          ...task.toMap(),
+          'isCompleted': !task.isCompleted,
+        }),
+      ]);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'Could not update completion. Please retry.');
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = false);
+    }
+  }
+
   Future<void> _delete() async {
     if (_deleting) return;
     final owner = ref.read(taskUserIdProvider);
@@ -470,19 +530,31 @@ class _TaskTileState extends ConsumerState<_TaskTile> {
     children: [
       Card(
         child: ListTile(
-          title: Text(task.title),
+          title: Text(
+            task.title,
+            style: TextStyle(
+              color: task.isCompleted
+                  ? const Color(0xFF655B70)
+                  : const Color(0xFF241B35),
+              decoration: task.isCompleted ? TextDecoration.lineThrough : null,
+            ),
+          ),
           subtitle: Text(
             [
               if (task.subject != null) task.subject!,
               task.difficulty.name,
               formatDuration(task.estimatedMinutes),
+              'Due ${MaterialLocalizations.of(context).formatShortDate(task.dueDate)}',
             ].join(' · '),
           ),
-          leading: CircleAvatar(
-            backgroundColor: difficultyColor(task.difficulty),
-            child: const Icon(
-              Icons.assignment_outlined,
-              color: Color(0xFF30263C),
+          leading: IconButton(
+            tooltip: task.isCompleted ? 'Undo completion' : 'Mark done',
+            onPressed: _deleting ? null : _toggleComplete,
+            icon: Icon(
+              task.isCompleted
+                  ? Icons.check_circle
+                  : Icons.radio_button_unchecked,
+              color: const Color(0xFF6226C5),
             ),
           ),
           trailing: IconButton(
@@ -526,7 +598,7 @@ class _DayTasks extends ConsumerWidget {
           error: (_, _) => const Text('Could not load tasks. Close and retry.'),
           data: (all) {
             final due = all.where((t) => t.dueDate == date).toList()
-              ..sort((a, b) => a.title.compareTo(b.title));
+              ..sort(compareCalendarTasks);
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
