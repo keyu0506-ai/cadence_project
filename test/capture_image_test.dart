@@ -142,7 +142,7 @@ void main() {
         find.text('AI-extracted tasks · Check details before saving'),
         findsOneWidget,
       );
-      expect(find.text('Add 3 to my schedule'), findsOneWidget);
+      expect(find.text('Add 3 to backlog'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

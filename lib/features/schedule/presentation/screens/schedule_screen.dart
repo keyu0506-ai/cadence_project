@@ -1,10 +1,14 @@
-import '../../week_plan.dart';
+import '../../../../app/cadence_theme.dart';
+import '../../../../shared/widgets/lavendays_date_option.dart';
+
 import '../../daily_plan.dart';
+import 'today_plan_editor.dart';
 import '../../../check_in/check_in.dart';
 import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import '../../../tasks/task.dart';
 import '../../../tasks/tasks_provider.dart';
 
@@ -14,8 +18,9 @@ int compareCalendarTasks(Task a, Task b) {
   return titleOrder != 0 ? titleOrder : a.id.compareTo(b.id);
 }
 
-DateTime weekStart(DateTime date) =>
-    taskDate(date).subtract(Duration(days: date.weekday - 1));
+List<DateTime> smartPlanDates(DateTime today) => [
+  for (var i = 0; i < 7; i++) DateTime(today.year, today.month, today.day + i),
+];
 Color difficultyColor(TaskDifficulty level) => switch (level) {
   TaskDifficulty.easy => const Color(0xFFD7F5DF),
   TaskDifficulty.medium => const Color(0xFFFFEFA3),
@@ -23,7 +28,10 @@ Color difficultyColor(TaskDifficulty level) => switch (level) {
 };
 
 class ScheduleScreen extends ConsumerStatefulWidget {
-  const ScheduleScreen({super.key});
+  const ScheduleScreen({super.key, this.showPlan, this.planDate});
+
+  final bool? showPlan;
+  final DateTime? planDate;
   @override
   ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();
 }
@@ -32,8 +40,38 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     with WidgetsBindingObserver {
   DateTime _today = taskDate(DateTime.now());
   late DateTime _month = DateTime(_today.year, _today.month);
-  late DateTime _day = _today;
-  bool _smart = false;
+  late DateTime _day = _routeDay;
+  bool _selectedSmart = false;
+  bool get _smart => widget.showPlan ?? _selectedSmart;
+  DateTime get _routeDay {
+    final date = widget.planDate;
+    return date == null ||
+            date.isBefore(_today) ||
+            date.isAfter(DateTime(2100, 12, 31))
+        ? _today
+        : taskDate(date);
+  }
+
+  void _selectPlanDate(DateTime date) {
+    setState(() => _day = date);
+    if (widget.showPlan != null) {
+      context.go(
+        date == _today
+            ? '/schedule?view=plan'
+            : '/schedule?view=plan&date=${checkInDate(date)}',
+      );
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant ScheduleScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.showPlan == true &&
+        (oldWidget.showPlan != true || widget.planDate != oldWidget.planDate)) {
+      _day = _routeDay;
+    }
+  }
+
   late final Timer _timer;
   @override
   void initState() {
@@ -46,7 +84,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
     final now = taskDate(DateTime.now());
     if (now == _today) return;
     setState(() {
-      if (weekStart(now) != weekStart(_today) || _day.isBefore(now)) _day = now;
+      if (_day.isBefore(now)) _day = now;
       _today = now;
     });
   }
@@ -106,10 +144,16 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                   ),
                 ],
                 selected: {_smart},
-                onSelectionChanged: (value) => setState(() {
-                  _smart = value.first;
-                  if (_smart) _day = _today;
-                }),
+                onSelectionChanged: (value) {
+                  final smart = value.single;
+                  setState(() {
+                    _selectedSmart = smart;
+                    if (smart) _day = _today;
+                  });
+                  if (widget.showPlan != null) {
+                    context.go(smart ? '/schedule' : '/schedule?view=calendar');
+                  }
+                },
               ),
               const SizedBox(height: 16),
               if (ref.watch(taskUserIdProvider) == null)
@@ -360,90 +404,72 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
   }
 
   Widget _smartView(List<Task> tasks) {
-    final monday = weekStart(_today);
+    final dates = smartPlanDates(_today);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
+          mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            for (var i = 0; i < 7; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 2),
-                  child: Material(
-                    color: _day == monday.add(Duration(days: i))
-                        ? const Color(0xFF7544E5)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(12),
-                    child: InkWell(
-                      key: ValueKey('smart-day-$i'),
-                      onTap: monday.add(Duration(days: i)).isBefore(_today)
-                          ? null
-                          : () => setState(
-                              () => _day = monday.add(Duration(days: i)),
-                            ),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          children: [
-                            Text(
-                              ['M', 'T', 'W', 'T', 'F', 'S', 'S'][i],
-                              style: TextStyle(
-                                color: _day == monday.add(Duration(days: i))
-                                    ? Colors.white
-                                    : monday
-                                          .add(Duration(days: i))
-                                          .isBefore(_today)
-                                    ? const Color(0xFF8B8497)
-                                    : Colors.black87,
-                              ),
-                            ),
-                            Text(
-                              '${monday.add(Duration(days: i)).day}',
-                              style: TextStyle(
-                                color: _day == monday.add(Duration(days: i))
-                                    ? Colors.white
-                                    : monday
-                                          .add(Duration(days: i))
-                                          .isBefore(_today)
-                                    ? const Color(0xFF8B8497)
-                                    : Colors.black87,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
+            if (_day != _today)
+              TextButton(
+                onPressed: () => _selectPlanDate(_today),
+                child: const Text('Today'),
+              ),
+            IconButton(
+              tooltip: 'Choose Smart Plan day',
+              icon: const Icon(Icons.calendar_month),
+              onPressed: () async {
+                final date = await showDatePicker(
+                  context: context,
+                  initialDate: _day,
+                  firstDate: _today,
+                  lastDate: DateTime(2100, 12, 31),
+                );
+                if (mounted && date != null) _selectPlanDate(date);
+              },
+            ),
+          ],
+        ),
+        Wrap(
+          spacing: CadenceSpacing.xs,
+          runSpacing: CadenceSpacing.xs,
+          children: [
+            for (var i = 0; i < dates.length; i++)
+              LavendaysDateOption(
+                tapKey: ValueKey('smart-day-$i'),
+                date: dates[i],
+                selected: _day == dates[i],
+                onTap: () => _selectPlanDate(dates[i]),
               ),
           ],
         ),
-        if (_day == _today)
-          WeekPlanButton(
-            key: ValueKey(
-              'week-${ref.watch(taskUserIdProvider)}-${checkInDate(_today)}',
-            ),
-            today: _today,
-            tasks: tasks,
-          ),
-        FocusCurve(date: _day),
+        if (_day != _today) FocusCurve(date: _day),
         const SizedBox(height: 20),
         Text(
           MaterialLocalizations.of(context).formatFullDate(_day),
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 12),
-        DailyPlanView(
-          key: ValueKey(
-            '${ref.watch(taskUserIdProvider)}-${checkInDate(_day)}',
+        if (_day == _today) ...[
+          const TodayPlanEditor(),
+          FocusCurve(date: _day),
+        ] else
+          DailyPlanView(
+            key: ValueKey(
+              '${ref.watch(taskUserIdProvider)}-${checkInDate(_day)}',
+            ),
+            date: _day,
+            today: _today,
+            tasks: tasks,
+            onViewDate: (date) {
+              if (mounted && _smart && !date.isBefore(_today)) {
+                _selectPlanDate(date);
+              }
+            },
+            taskBuilder: (task) =>
+                _TaskTile(key: ValueKey(task.id), task: task),
           ),
-          date: _day,
-          today: _today,
-          tasks: tasks,
-          taskBuilder: (task) => _TaskTile(key: ValueKey(task.id), task: task),
-        ),
       ],
     );
   }
@@ -652,6 +678,7 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
     text: widget.task?.estimatedMinutes?.toString(),
   );
   late DateTime _date = widget.date;
+  late DateTime? _workDate = widget.task?.workDate;
   late TaskDifficulty _difficulty =
       widget.task?.difficulty ?? TaskDifficulty.medium;
   late final String _id =
@@ -695,6 +722,7 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
           id: _id,
           title: _title.text,
           dueDate: _date,
+          workDate: _workDate,
           subject: _subject.text,
           notes: _notes.text,
           difficulty: _difficulty,
@@ -757,6 +785,41 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
                     if (mounted && date != null) setState(() => _date = date);
                   },
                 ),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Work date (optional)'),
+                  subtitle: Text(
+                    _workDate == null
+                        ? 'Let Smart Plan choose'
+                        : MaterialLocalizations.of(
+                            context,
+                          ).formatFullDate(_workDate!),
+                  ),
+                  trailing: _workDate == null
+                      ? const Icon(Icons.calendar_month)
+                      : IconButton(
+                          tooltip: 'Clear work date',
+                          onPressed: () => setState(() => _workDate = null),
+                          icon: const Icon(Icons.clear),
+                        ),
+                  onTap: () async {
+                    final today = taskDate(DateTime.now());
+                    final date = await showDatePicker(
+                      context: context,
+                      initialDate:
+                          _workDate == null || _workDate!.isBefore(today)
+                          ? today
+                          : _workDate!,
+                      firstDate: today,
+                      lastDate: DateTime(2100, 12, 31),
+                    );
+                    if (mounted && date != null) {
+                      setState(() => _workDate = date);
+                    }
+                  },
+                ),
+                if (_workDate?.isAfter(_date) ?? false)
+                  const Text('This work date is after the deadline.'),
                 TextFormField(
                   controller: _subject,
                   maxLength: 100,
@@ -789,7 +852,6 @@ class _TaskEditorState extends ConsumerState<TaskEditor> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'Estimated duration (minutes)',
-                    helperText: 'Active working time; optional',
                   ),
                   validator: validateDuration,
                 ),

@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cadence color guide</title>
+<style>
+* { box-sizing: border-box; }
+body { margin: 0; background: #f3f2f0; color: #201d26; font: 15px/1.5 system-ui, sans-serif; }
+main { max-width: 1280px; margin: auto; padding: 32px clamp(16px, 3vw, 40px); }
+h1 { font-size: clamp(32px, 5vw, 52px); line-height: 1.05; margin: 8px 0 16px; letter-spacing: -.045em; }
+h2 { font-size: 24px; margin: 0; letter-spacing: -.03em; }
+.intro { max-width: 66ch; margin-bottom: 32px; }
+.directions { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(390px, 100%), 1fr)); gap: 32px 20px; align-items: start; }
+.direction { min-width: 0; }
+.feel { margin: 6px 0 16px; min-height: 3em; }
+.palette { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; padding: 0; list-style: none; }
+.swatch { height: 24px; border: 1px solid #201d2626; border-radius: 6px; display: block; }
+.palette li { font-size: 12px; }
+.palette strong, .palette code { display: block; }
+.contrast { width: 100%; border-collapse: collapse; font-size: 13px; margin: 16px 0 22px; }
+.contrast caption { text-align: left; font-weight: 700; margin-bottom: 4px; }
+.contrast td, .contrast th { padding: 3px 0; border-bottom: 1px solid #dedbd8; }
+.contrast th { text-align: left; font-weight: 500; }
+.contrast td { text-align: right; font-variant-numeric: tabular-nums; }
+figure { margin: 0 0 20px; }
+figcaption { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.viewport { overflow-x: auto; padding-bottom: 2px; }
+.phone { width: 390px; height: 846px; border-radius: 24px; overflow: hidden; background: var(--base); color: var(--ink); font-size: 12px; line-height: 1.35; display: flex; flex-direction: column; outline: 1px solid #201d261f; outline-offset: -1px; }
+.screen { flex: 1; min-height: 0; overflow: hidden; padding: 12px; }
+.top { display: flex; justify-content: space-between; align-items: start; gap: 8px; margin-bottom: 12px; }
+.top strong { font-size: 21px; line-height: 1.15; letter-spacing: -.055em; }
+.date { text-align: right; color: var(--muted); }
+.tabs { display: flex; background: var(--card); border: 1px solid var(--line); border-radius: 20px; overflow: hidden; margin-bottom: 15px; }
+.tabs span { width: 50%; text-align: center; padding: 6px; }
+.tabs .selected { background: var(--tint); color: var(--tint-ink); font-weight: 650; }
+.agenda { display: grid; gap: 8px; }
+.task { display: grid; grid-template-columns: 54px 1fr; gap: 10px; align-items: center; }
+.times { font-size: 10px; text-align: center; font-variant-numeric: tabular-nums; }
+.times span { display: block; color: var(--muted); }
+.task-card { display: flex; align-items: center; gap: 9px; padding: 11px; background: var(--card); border-radius: 15px; min-width: 0; }
+.task-copy { min-width: 0; }
+.task-icon { flex: 0 0 34px; height: 34px; display: grid; place-items: center; border-radius: 11px; color: var(--tint-ink); background: var(--tint); }
+.task-desc { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); font-size: 10px; margin-top: 3px; }
+.tags { display: flex; gap: 4px; margin-top: 5px; }
+.tags span { padding: 2px 6px; border-radius: 6px; background: var(--tint); color: var(--tint-ink); font-size: 10px; }
+.schedule { display: inline-block; margin: 15px 10px 8px; color: var(--link); font-weight: 650; }
+.deadline { font-size: 16px; margin: 14px 0 8px; }
+.empty { color: var(--muted); margin: 0; }
+.check { background: var(--panel); color: var(--panel-ink); border-radius: 22px 22px 0 0; padding: 18px 21px 16px; }
+.check-top { display: flex; align-items: center; justify-content: space-between; color: var(--panel-muted); }
+.moon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 15px; background: var(--well); color: var(--panel-accent); }
+.check h3 { font-size: 31px; letter-spacing: -.055em; line-height: 1.04; margin: 23px 0 26px; }
+.check h3 span { color: var(--panel-accent); }
+.well { background: var(--well); border: 1px solid var(--panel-line); border-radius: 24px; padding: 19px; margin-top: 19px; }
+.well-title { display: flex; gap: 8px; align-items: center; color: var(--panel-muted); font-size: 11px; font-weight: 650; }
+.well-title svg { color: var(--panel-accent); }
+.hours { font-size: 42px; font-weight: 700; letter-spacing: -.05em; margin: 11px 0 20px; }
+.hours small { font-size: 17px; color: var(--panel-muted); letter-spacing: 0; }
+.track { height: 9px; margin: 0 19px; border-radius: 10px; background: var(--panel-line); position: relative; }
+.track-fill { display: block; width: 33.333%; height: 100%; background: var(--panel-accent); border-radius: inherit; }
+.thumb { position: absolute; top: 50%; left: 33.333%; translate: -50% -50%; width: 23px; height: 23px; border-radius: 50%; background: var(--panel-ink); }
+.ticks { display: flex; justify-content: space-between; margin-top: 13px; color: var(--panel-muted); font-size: 9px; }
+.wake { display: inline-flex; gap: 6px; align-items: center; border: 1px solid currentColor; padding: 5px 12px; border-radius: 20px; margin-top: 13px; color: var(--well-action); }
+.quality { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; margin-top: 14px; }
+.quality span { min-width: 0; border-radius: 16px; border: 1px solid var(--panel-line); text-align: center; padding: 9px 1px; font-size: 9px; }
+.quality b { display: block; font-size: 21px; margin-bottom: 6px; }
+.nav { flex: 0 0 66px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; justify-items: center; padding: 4px 12px; background: var(--card); color: var(--muted); border-top: 1px solid var(--line); }
+.nav-item { display: grid; justify-items: center; gap: 4px; font-size: 10px; }
+.nav-item.active { color: var(--link); font-weight: 700; }
+.power { width: 48px; height: 48px; display: grid; place-items: center; background: var(--action); color: var(--on-action); border-radius: 16px; }
+svg { display: inline-block; vertical-align: middle; flex-shrink: 0; }
+.recommendation { border-top: 1px solid #cec9c4; padding-top: 16px; max-width: 75ch; }
+.recommendation p { margin: 6px 0 0; }
+@media (min-width: 900px) and (max-width: 1269px) {
+  .directions { grid-template-columns: 1fr; }
+  .direction { display: grid; grid-template-columns: repeat(2, 390px); gap: 0 20px; }
+  .direction > :not(figure) { grid-column: 1 / -1; max-width: 800px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <header class="intro">
+    <h1>Cadence color guide</h1>
+    <p>Three palettes, each applied to the same Today and Check-in screens. Each mockup is 390 CSS pixels wide. Contrast ratios compare the foreground and background colors used in the mockups.</p>
+  </header>
+  <div class="directions" id="directions"></div>
+  <footer class="recommendation">
+    <h2>Recommendation</h2>
+    <p>Choose <strong>A · Lavender Light</strong>. It preserves Cadence’s lavender identity, keeps a full agenda easy to scan, and gives the primary action a clear visual priority.</p>
+  </footer>
+</main>
+<script>
+const directions = [
+  {
+    name: 'A · Lavender Light',
+    feel: 'Light and airy, with a lavender canvas and deep purple reserved for key actions.',
+    colors: {
+      base: '#F3EFFB', card: '#FFFFFF', ink: '#221A32', muted: '#625670',
+      tint: '#E7DDF9', tintInk: '#493176', line: '#C4B4DA',
+      action: '#44217A', onAction: '#FFFFFF', link: '#5E3A94',
+      panel: '#EDE5F8', well: '#FBF8FF', panelInk: '#221A32',
+      panelMuted: '#625670', panelAccent: '#53317F', panelLine: '#A28CBA',
+      wellAction: '#44217A',
+    },
+  },
+  {
+    name: 'B · Deep Violet',
+    feel: 'Rich and immersive, with dark purple across the app and lavender lifting the selected states and controls.',
+    colors: {
+      base: '#211332', card: '#37204F', ink: '#FCF7FF', muted: '#D6C4EA',
+      tint: '#DCC6FC', tintInk: '#30164B', line: '#80659C',
+      action: '#4B2674', onAction: '#FFFFFF', link: '#E2CBFF',
+      panel: '#2C1942', well: '#44295E', panelInk: '#FCF7FF',
+      panelMuted: '#D6C4EA', panelAccent: '#F6EAFF', panelLine: '#987BB3',
+      wellAction: '#E2CBFF',
+    },
+  },
+  {
+    name: 'C · Warm Linen',
+    feel: 'Warm and grounded, with cream surfaces, charcoal actions, and small plum accents.',
+    colors: {
+      base: '#F7F2E9', card: '#FFFCF6', ink: '#28231D', muted: '#63594D',
+      tint: '#EEE5D8', tintInk: '#482C58', line: '#BDAF9F',
+      action: '#302920', onAction: '#FFFFFF', link: '#664078',
+      panel: '#EFE6D9', well: '#FFFAF1', panelInk: '#28231D',
+      panelMuted: '#63594D', panelAccent: '#533066', panelLine: '#9E8B7A',
+      wellAction: '#664078',
+    },
+  },
+];
+
+const labels = {
+  base: 'Canvas', card: 'Card / navigation', ink: 'Primary text', muted: 'Secondary text',
+  tint: 'Selection / tag', tintInk: 'Selection text', line: 'Divider',
+  action: 'Primary action', onAction: 'Action icon', link: 'Link / active tab',
+  panel: 'Check-in panel', well: 'Check-in card', panelInk: 'Check-in text',
+  panelMuted: 'Check-in labels', panelAccent: 'Check-in accent',
+  panelLine: 'Slider track / border', wellAction: 'Wake-up control',
+};
+
+const contrastPairs = [
+  ['Primary text / canvas', 'ink', 'base'],
+  ['Task title / card', 'ink', 'card'],
+  ['Secondary text / canvas', 'muted', 'base'],
+  ['Secondary text / card', 'muted', 'card'],
+  ['Selection text / tint', 'tintInk', 'tint'],
+  ['Schedule link / canvas', 'link', 'base'],
+  ['Active tab / navigation', 'link', 'card'],
+  ['Action icon / button', 'onAction', 'action'],
+  ['Check-in headline / panel', 'panelInk', 'panel'],
+  ['Check-in accent / panel', 'panelAccent', 'panel'],
+  ['Check-in label / card', 'panelMuted', 'well'],
+  ['Wake-up control / card', 'wellAction', 'well'],
+  ['Slider fill / track', 'panelAccent', 'panelLine'],
+  ['Slider thumb / track', 'panelInk', 'panelLine'],
+];
+
+function luminance(hex) {
+  const rgb = hex.slice(1).match(/../g).map(value => parseInt(value, 16) / 255);
+  const linear = rgb.map(value => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
+  return linear[0] * 0.2126 + linear[1] * 0.7152 + linear[2] * 0.0722;
+}
+
+function contrast(first, second) {
+  const values = [luminance(first), luminance(second)];
+  return ((Math.max(...values) + 0.05) / (Math.min(...values) + 0.05)).toFixed(2);
+}
+
+const icons = {
+  home: '<path d="m3 11 9-8 9 8M6 10v10h4v-6h4v6h4V10"/>',
+  calendar: '<rect x="4" y="6" width="16" height="14" rx="2"/><path d="M8 3v6m8-6v6M4 11h16m-12 4h2m4 0h2"/>',
+  bolt: '<path fill="currentColor" stroke="none" d="M13 1 4 14h7l-1 9 10-14h-7z"/>',
+  camera: '<path d="M4 7h4l2-3h4l2 3h4a1 1 0 0 1 1 1v11H3V8a1 1 0 0 1 1-1z"/><circle cx="12" cy="13" r="3.5"/>',
+  profile: '<circle cx="12" cy="7" r="3"/><path d="M5 20v-2a7 7 0 0 1 14 0v2z"/>',
+  school: '<path d="m2 9 10-5 10 5-10 5zM6 11v5l6 3 6-3v-5m4-2v7"/>',
+  moon: '<path fill="currentColor" stroke="none" d="M20.8 14.2A9 9 0 0 1 9.8 3.1a9 9 0 1 0 11 11.1z"/>',
+  bed: '<path d="M3 18v-7m18 7v-5a2 2 0 0 0-2-2H3m0 5h18M6 11V8h5v3m0 0V7h6a2 2 0 0 1 2 2v2"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/>',
+  star: '<path fill="currentColor" stroke="none" d="m12 2 3 6 7 1-5 5 1 7-6-3-6 3 1-7-5-5 7-1z"/>',
+};
+
+function icon(name, size = 20) {
+  return `<svg aria-hidden="true" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${icons[name]}</svg>`;
+}
+
+const tasks = [
+  ['5:05 PM', '5:35 PM', 'Complete APUSH Chapter 8 Reading Questions', 'AP US History', 'Refer to the reading questions for Chapter 8 in the assignment.'],
+  ['6:45 PM', '7:15 PM', 'Read APUSH Chapter 9', 'APUSH'],
+  ['7:45 PM', '8:15 PM', 'Write Essay for APUSH Chapter 9', 'APUSH'],
+];
+
+function today() {
+  return `<div class="agenda">${tasks.map(([start, end, title, tag, description]) => `
+    <div class="task"><div class="times">${start}<span>${end}</span></div>
+      <div class="task-card"><div class="task-icon">${icon('school', 18)}</div>
+        <div class="task-copy"><strong>${title}</strong>
+          ${description ? `<div class="task-desc">${description}</div>` : ''}
+          <div class="tags"><span>${tag}</span><span>Medium</span></div>
+        </div>
+      </div>
+    </div>`).join('')}</div>
+    <span class="schedule">Open Schedule</span>
+    <h3 class="deadline">Upcoming Deadlines</h3><p class="empty">No upcoming deadlines</p>`;
+}
+
+function checkIn() {
+  const qualities = [['😴', 'Rough'], ['😟', 'Light'], ['🙂', 'Okay'], ['😌', 'Good'], ['🤩', 'Deep']];
+  return `<div class="check">
+    <div class="check-top">Daily check-in <span class="moon">${icon('moon')}</span></div>
+    <h3>How did you<br><span>sleep &amp; feel?</span></h3>
+    <div class="well">
+      <div class="well-title">${icon('bed', 16)} HOURS SLEPT</div>
+      <div class="hours">8<small>h</small> 00<small>m</small></div>
+      <div class="track" aria-hidden="true"><span class="track-fill"></span><span class="thumb"></span></div>
+      <div class="ticks"><span>0h</span><span>6h</span><span>12h</span><span>18h</span><span>24h</span></div>
+    </div>
+    <div class="well">
+      <div class="well-title">${icon('clock', 16)} WAKE-UP TIME</div>
+      <span class="wake">${icon('clock', 13)} Choose wake-up time</span>
+    </div>
+    <div class="well">
+      <div class="well-title">${icon('star', 16)} SLEEP QUALITY</div>
+      <div class="quality">${qualities.map(([emoji, label]) => `<span><b aria-hidden="true">${emoji}</b>${label}</span>`).join('')}</div>
+    </div>
+  </div>`;
+}
+
+function phone(isCheckIn) {
+  const nav = [['home', 'Today'], ['calendar', 'Schedule'], ['bolt', 'Power'], ['camera', 'Capture'], ['profile', 'Profile']];
+  return `<figure>
+    <figcaption>${isCheckIn ? 'Check-in' : 'Today'} · 390 px</figcaption>
+    <div class="viewport"><div class="phone">
+      <div class="screen">
+        <div class="top"><strong>Good afternoon, Keyu</strong><span class="date">Wednesday, November<br>25, 2026</span></div>
+        <div class="tabs"><span class="${isCheckIn ? '' : 'selected'}">Today’s Plan</span><span class="${isCheckIn ? 'selected' : ''}">Check-in</span></div>
+        ${isCheckIn ? checkIn() : today()}
+      </div>
+      <div class="nav">${nav.map(([symbol, label]) => symbol === 'bolt'
+        ? `<span class="power" aria-label="${label}" role="img">${icon(symbol, 25)}</span>`
+        : `<span class="nav-item ${label === 'Today' ? 'active' : ''}">${icon(symbol)}${label}</span>`).join('')}</div>
+    </div></div>
+  </figure>`;
+}
+
+function colorVariable(key) {
+  return '--' + key.replace(/[A-Z]/g, letter => '-' + letter.toLowerCase());
+}
+
+document.querySelector('#directions').innerHTML = directions.map(({ name, feel, colors }) => `
+  <section class="direction" style="${Object.entries(colors).map(([key, hex]) => `${colorVariable(key)}:${hex}`).join(';')}">
+    <h2>${name}</h2>
+    <p class="feel">${feel}</p>
+    <ul class="palette">${Object.entries(colors).map(([key, hex]) =>
+      `<li><span class="swatch" style="background:${hex}"></span><strong>${labels[key]}</strong><code>${hex}</code></li>`).join('')}</ul>
+    <table class="contrast"><caption>Contrast ratios</caption><tbody>
+      ${contrastPairs.map(([label, first, second]) =>
+        `<tr><th scope="row">${label}</th><td>${contrast(colors[first], colors[second])}:1</td></tr>`).join('')}
+    </tbody></table>
+    ${phone(false)}${phone(true)}
+  </section>`).join('');
+</script>
+</body>
+</html>

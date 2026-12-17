@@ -16,58 +16,96 @@ WeekPlanResult buildRemainingWeek({
   required DateTime today,
   required List<Task> tasks,
   required DailyCheckIn checkIn,
-  required Set<String> reservedToday,
-  required int workLimitMinutes,
 }) {
-  if (workLimitMinutes < 1 || workLimitMinutes > 1440) {
-    throw ArgumentError('Daily limit must be 1–1440 minutes');
-  }
-  final sunday = DateTime(
-    today.year,
-    today.month,
-    today.day + 7 - today.weekday,
+  const start = 9 * 60;
+  const end = 22 * 60;
+  final dates = [
+    for (var i = 0; i <= 7 - today.weekday; i++)
+      DateTime(today.year, today.month, today.day + i),
+  ];
+  final assigned = [for (final _ in dates) <Task>[]];
+  final unique = {for (final task in tasks) task.id: task}.values.toList();
+  final scheduled = [
+    for (final date in dates)
+      workScheduledFor(unique, date).where((task) => !task.isCompleted),
+  ];
+  final work = scheduled.map(plannedWorkMinutes).toList();
+  final unassigned = <Task>[];
+  final ranked = rankPlanTasks(
+    unique.where((task) => task.workDate == null).toList(),
+    today,
+    checkIn.energy,
+    includeAll: true,
   );
-  final remaining = rankPlanTasks(tasks, today, checkIn.energy)
-      .where((t) => !reservedToday.contains(t.id) && !t.dueDate.isAfter(sunday))
-      .toList();
-  final plans = <String, DailyPlan>{};
-  for (var offset = 1; offset <= 7 - today.weekday; offset++) {
-    final date = DateTime(today.year, today.month, today.day + offset);
-    final selected = <Task>[];
-    var work = 0;
-    for (final task in remaining) {
-      final duration = task.estimatedMinutes ?? 30;
-      if (task.dueDate.isBefore(date) ||
-          selected.length == 5 ||
-          work + duration > workLimitMinutes ||
-          540 + work + duration + selected.length * 10 > 1440) {
-        continue;
-      }
-      selected.add(task);
-      work += duration;
+  for (final task in ranked) {
+    final duration = task.estimatedMinutes ?? 30;
+    final candidates = [
+      for (var i = 0; i < dates.length; i++)
+        if (assigned[i].length + scheduled[i].length < 5 &&
+            start +
+                    work[i] +
+                    duration +
+                    (assigned[i].length + scheduled[i].length) * 10 <=
+                end)
+          i,
+    ];
+    if (candidates.isEmpty) {
+      unassigned.add(task);
+      continue;
     }
-    remaining.removeWhere((task) => selected.any((t) => t.id == task.id));
-    plans[checkInDate(date)] = DailyPlan(
+    final onTime = candidates
+        .where((i) => !dates[i].isAfter(task.dueDate))
+        .toList();
+    final choices = onTime.isNotEmpty ? onTime : candidates;
+    if (!task.dueDate.isAfter(taskDate(today))) {
+      choices
+          .sort(); // Urgent and overdue work gets the earliest available day.
+    } else {
+      choices.sort((a, b) {
+        final load = work[a].compareTo(work[b]);
+        if (load != 0) return load;
+        final count = (assigned[a].length + scheduled[a].length).compareTo(
+          assigned[b].length + scheduled[b].length,
+        );
+        return count != 0 ? count : a.compareTo(b);
+      });
+    }
+    final day = choices.first;
+    assigned[day].add(task);
+    work[day] += duration;
+  }
+  final plans = <String, DailyPlan>{};
+  for (var i = 0; i < dates.length; i++) {
+    final selected = assigned[i];
+    plans[checkInDate(dates[i])] = DailyPlan(
       taskIds: selected.map((t) => t.id).toList(),
       generatedAt: DateTime.now(),
       energy: checkIn.energy,
-      startMinutes: 540,
-      durations: {
-        for (final task in selected) task.id: task.estimatedMinutes ?? 30,
-      },
+      startMinutes: start,
+      durations: {for (final t in selected) t.id: t.estimatedMinutes ?? 30},
       defaultDurations: [
-        for (final task in selected)
-          if (task.estimatedMinutes == null) task.id,
+        for (final t in selected)
+          if (t.estimatedMinutes == null) t.id,
       ],
       inputs: jsonEncode({
         'weekly': true,
         'sourceDate': checkInDate(today),
-        'workLimitMinutes': workLimitMinutes,
         'checkIn': checkIn.toMap(),
+        if (i == 0)
+          'unscheduled': [
+            for (final t in unassigned)
+              {
+                'id': t.id,
+                'title': t.title,
+                'reason': (t.estimatedMinutes ?? 30) > end - start
+                    ? 'Longer than the 9 AM–10 PM window'
+                    : 'No remaining space this week',
+              },
+          ],
       }),
     );
   }
-  return WeekPlanResult(plans, remaining);
+  return WeekPlanResult(plans, unassigned);
 }
 
 class WeekPlanButton extends ConsumerStatefulWidget {
@@ -84,126 +122,25 @@ class _WeekPlanButtonState extends ConsumerState<WeekPlanButton> {
   Future<void> _plan(DailyCheckIn checkIn) async {
     final user = ref.read(taskUserIdProvider);
     if (_busy || user == null) return;
-    final form = GlobalKey<FormState>();
-    var limit = '';
-    final minutes = await showDialog<int>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Plan rest of week'),
-        content: Form(
-          key: form,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text(
-                'Keep today unchanged. Plan tomorrow through Sunday with up to five tasks per day, starting at 9 AM. Breaks do not count toward your work limit.',
-              ),
-              TextFormField(
-                key: const ValueKey('weekly-limit'),
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'Daily work limit (minutes)',
-                ),
-                onChanged: (value) => limit = value,
-                validator: (value) {
-                  final n = int.tryParse(value ?? '');
-                  return n == null || n < 1 || n > 1440
-                      ? 'Enter 1–1440 minutes'
-                      : null;
-                },
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              if (form.currentState!.validate()) {
-                Navigator.pop(context, int.parse(limit));
-              }
-            },
-            child: const Text('Preview'),
-          ),
-        ],
-      ),
-    );
-    if (!mounted || minutes == null || ref.read(taskUserIdProvider) != user) {
-      return;
-    }
     setState(() {
       _busy = true;
       _message = null;
     });
     try {
       final repo = ref.read(planRepositoryProvider);
-      final todayPlan = await repo
-          .watch(user, checkInDate(widget.today))
-          .first
-          .timeout(const Duration(seconds: 20));
-      if (!mounted || ref.read(taskUserIdProvider) != user) return;
       final result = buildRemainingWeek(
         today: widget.today,
         tasks: widget.tasks,
         checkIn: checkIn,
-        reservedToday: todayPlan?.taskIds.toSet() ?? {},
-        workLimitMinutes: minutes,
       );
-      final accepted = await showDialog<bool>(
-        context: context,
-        builder: (context) => AlertDialog(
-          scrollable: true,
-          title: const Text('Review weekly plan'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Saving replaces existing plans from tomorrow through Sunday, including manual changes. Today stays unchanged.',
-              ),
-              const SizedBox(height: 12),
-              for (final entry in result.plans.entries)
-                Text(
-                  '${entry.key}: ${entry.value.taskIds.length} tasks · ${entry.value.durations.values.fold<int>(0, (a, b) => a + b)} min work',
-                ),
-              if (result.unassigned.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                const Text(
-                  'Not assigned: deadline already passed, or no space within the limits. These tasks remain in your calendar.',
-                ),
-                for (final task in result.unassigned) Text('• ${task.title}'),
-              ],
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(context, true),
-              child: const Text('Save weekly plan'),
-            ),
-          ],
-        ),
-      );
-      if (!mounted ||
-          accepted != true ||
-          ref.read(taskUserIdProvider) != user) {
-        return;
-      }
+      if (!mounted || ref.read(taskUserIdProvider) != user) return;
       if (checkInDate(DateTime.now()) != checkInDate(widget.today)) {
         setState(() => _message = 'The day changed. Open today and try again.');
         return;
       }
       await repo.saveWeek(user, result.plans);
       if (mounted) {
-        setState(
-          () => _message = 'Weekly plan saved. Select a future day to view it.',
-        );
+        setState(() => _message = 'Weekly plan saved, including today.');
       }
     } catch (_) {
       if (mounted) {
@@ -219,19 +156,34 @@ class _WeekPlanButtonState extends ConsumerState<WeekPlanButton> {
 
   @override
   Widget build(BuildContext context) {
-    if (widget.today.weekday == DateTime.sunday) {
-      return const Text(
-        'No remaining days this week. Today’s plan stays unchanged.',
-      );
-    }
     final checkIn = ref.watch(checkInProvider(checkInDate(widget.today)));
     final entry = checkIn.asData?.value;
+    final user = ref.watch(taskUserIdProvider);
+    final plan = user == null
+        ? null
+        : ref
+              .watch(
+                dailyPlanProvider((
+                  user: user,
+                  date: checkInDate(widget.today),
+                )),
+              )
+              .asData
+              ?.value;
+    final pending = (plan?.weekInfo['unscheduled'] as List? ?? [])
+        .where(
+          (item) =>
+              widget.tasks.any((t) => t.id == item['id'] && !t.isCompleted),
+        )
+        .toList();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         OutlinedButton.icon(
           icon: const Icon(Icons.date_range),
-          label: Text(_busy ? 'Preparing weekly plan…' : 'Plan rest of week'),
+          label: Text(
+            _busy ? 'Preparing weekly plan…' : 'Plan rest of the week',
+          ),
           onPressed:
               _busy || checkIn.isLoading || checkIn.hasError || entry == null
               ? null
@@ -240,6 +192,14 @@ class _WeekPlanButtonState extends ConsumerState<WeekPlanButton> {
         if (!checkIn.isLoading && !checkIn.hasError && entry == null)
           const Text('Check in today to plan the rest of your week.'),
         if (_message != null) Text(_message!),
+        if (pending.isNotEmpty) ...[
+          Text(
+            '${pending.length} tasks unscheduled',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          for (final item in pending)
+            Text('${item['title']} — ${item['reason']}'),
+        ],
       ],
     );
   }

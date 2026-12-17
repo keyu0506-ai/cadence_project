@@ -3,6 +3,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:cadence_project/features/tasks/task.dart';
 import 'package:cadence_project/features/tasks/task_repository.dart';
+import 'package:cadence_project/features/tasks/task_details_writer.dart';
+import 'package:cadence_project/features/schedule/today_plan.dart';
 
 // Exercise the real repository's paths, serialization and batch behavior with
 // a narrow Firestore adapter double. This does not emulate server security rules.
@@ -54,7 +56,124 @@ class RecordingBatch extends Fake implements WriteBatch {
   }
 }
 
+class _EditingFirestore extends RecordingFirestore {
+  final documents = <String, Map<String, dynamic>>{};
+
+  @override
+  Future<T> runTransaction<T>(
+    TransactionHandler<T> transactionHandler, {
+    Duration timeout = const Duration(seconds: 30),
+    int maxAttempts = 5,
+  }) async {
+    final transaction = _EditingTransaction(documents);
+    final result = await transactionHandler(transaction);
+    writes.addAll(transaction.pending);
+    return result;
+  }
+}
+
+class _EditingTransaction extends Fake implements Transaction {
+  _EditingTransaction(this.documents);
+
+  final Map<String, Map<String, dynamic>> documents;
+  final pending = <String, Object?>{};
+
+  @override
+  Future<DocumentSnapshot<T>> get<T extends Object?>(
+    DocumentReference<T> documentReference,
+  ) async {
+    expect(
+      pending,
+      isEmpty,
+      reason: 'Firestore requires all reads before writes',
+    );
+    return _EditingSnapshot(documents[documentReference.path] as T?);
+  }
+
+  @override
+  Transaction set<T>(
+    DocumentReference<T> documentReference,
+    T data, [
+    SetOptions? options,
+  ]) {
+    pending[documentReference.path] = data;
+    return this;
+  }
+
+  @override
+  Transaction update(
+    DocumentReference documentReference,
+    Map<Object, Object?> data,
+  ) {
+    pending[documentReference.path] = data;
+    return this;
+  }
+}
+
+class _EditingSnapshot<T> extends Fake implements DocumentSnapshot<T> {
+  _EditingSnapshot(this.value);
+
+  final T? value;
+
+  @override
+  T? data() => value;
+}
+
 void main() {
+  test(
+    'Task edits move the work session atomically and preserve completion',
+    () async {
+      const taskPath = 'users/alice/tasks/read';
+      const oldPlan = 'users/alice/todayPlans/2026-12-16';
+      const newPlan = 'users/alice/todayPlans/2026-12-17';
+      final firstDate = DateTime(2026, 12, 16);
+      final secondDate = DateTime(2026, 12, 17);
+      final original = Task(id: 'read', title: 'Read', dueDate: secondDate);
+      final edited = Task(
+        id: 'read',
+        title: 'Read chapter two',
+        dueDate: secondDate,
+        workDate: secondDate,
+        estimatedMinutes: 45,
+      );
+      const block = TodayBlock('read', 600, 30);
+      final firestore = _EditingFirestore();
+      firestore.documents[taskPath] = {
+        ...original.toMap(),
+        'isCompleted': true,
+      };
+      firestore.documents[oldPlan] = TodayPlan(blocks: [block]).toMap();
+      firestore.documents[newPlan] = TodayPlan(
+        blocks: [const TodayBlock('other', 660, 30)],
+      ).toMap();
+      final writer = FirestoreTaskDetailsWriter(firestore);
+
+      Future<void> move(int start) => writer.save(
+        'alice',
+        original,
+        edited,
+        previous: (date: firstDate, block: block),
+        workDate: secondDate,
+        start: start,
+        duration: 45,
+      );
+
+      await expectLater(move(660), throwsStateError);
+      expect(firestore.writes, isEmpty);
+      await move(750);
+      expect((firestore.writes[oldPlan] as Map)['blocks'], isEmpty);
+      final destination = TodayPlan.fromMap(
+        Map<String, dynamic>.from(firestore.writes[newPlan] as Map),
+      );
+      expect(taskBlock(destination, 'read')?.start, 750);
+      expect(taskBlock(destination, 'read')?.duration, 45);
+      expect(firestore.writes[taskPath], {
+        'title': 'Read chapter two',
+        'workDate': '2026-12-17',
+        'estimatedMinutes': 45,
+      });
+    },
+  );
   test(
     'Repository batches owner-scoped writes and awaits server acknowledgement',
     () async {

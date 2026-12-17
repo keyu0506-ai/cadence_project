@@ -1,4 +1,28 @@
-# Manually refreshed daily plan
+# Today’s plan
+
+The first signed-in session each local day creates a plan once. The default
+window is 9 AM to 9 PM, and automatic placement starts at the next quarter-hour
+within that window. Schedule can extend the window through midnight. Tasks stay
+whole, with at most five tasks and at least 30 minutes between blocks.
+
+Selection prioritizes tasks due today, due tomorrow, overdue (oldest first), then
+deadlines within seven days (soonest first). Check-in is optional. Its focus
+curve can retime upcoming automatic blocks while preserving manual blocks.
+
+Schedule shows the plan and **Tasks that need attention**. Users can fit
+those tasks by adjusting their time, planned duration, or window, or send them
+to the backlog. The backlog contains incomplete tasks outside the plan and
+attention list. Today shows the same saved blocks as Schedule.
+
+Firestore stores the plan in
+`users/{uid}/todayPlans/{YYYY-MM-DD}`. Transactions prevent duplicate creation
+and stale edits. Older plans keep their task order and gain the required break
+spacing where the window allows it. Future saved plans remain viewable. The weekly generator is
+outside this workflow.
+
+## Legacy daily and weekly workflow
+
+The following describes the legacy planner and saved plan format.
 
 Smart Plan requires the selected day's check-in to generate today's plan. A
 Generate plan button creates it; the refresh icon is the only way to rerank it.
@@ -64,6 +88,18 @@ must retain start time and reset break suggestions.
 
 ## Manual task edits and ordering
 
+Work date is optional and stored on the task separately from its deadline.
+Change it in Task details or from an unfinished Smart Plan task. Smart Plan
+shows the task as a focus card on the selected date, even when that day
+has no generated recommendations. View day opens the destination and Undo
+restores the previous work date. Clear work date returns the task to automatic
+planning. The Smart Plan date picker can open dates outside the current week.
+
+Changing a work date leaves the freed slot open. The picker warns about
+deadline and workload conflicts. Daily Refresh and weekly planning reserve
+capacity for manually dated tasks before choosing recommendations. Manual
+placements may exceed the suggested limits.
+
 Tap a focus card to edit title, subject, notes, deadline, difficulty, estimated
 working duration, and the block start (24-hour HH:mm). Task details and daily
 plan timing save in a single Firestore batch. A task cannot start before the
@@ -82,17 +118,26 @@ break positions, completion, and cancellation of the refresh confirmation.
 
 ## Rest-of-week planning
 
-From today in Smart Plan, choose Plan rest of week, enter a daily work limit in
-minutes, and preview before saving. Saving replaces tomorrow–Sunday plans in one
-Firestore batch, with explicit confirmation that manual future plans are replaced.
-Today is never written, and its reserved task IDs are excluded. Sunday offers no
-remaining-week action. Past dates in the Smart Plan selector are disabled.
+Plan rest of the week immediately rebuilds and atomically saves today–Sunday,
+including manual plans; the button's helper text makes this explicit. No work-limit
+or preview step is required. Today's check-in remains required, and Sunday plans
+Sunday itself. Past dates stay disabled.
 
-The planner uses today's saved energy and deadline ranking. It assigns incomplete
-tasks due by Sunday at most once, no later than their due date, up to five per day.
-Work limits exclude breaks; timelines begin at 9 AM and also fit before midnight.
-Missing durations use 30 minutes. Overdue/due-today tasks not reserved today and
-items that cannot fit are listed as unassigned, remaining in the normal calendar.
-No deadlines are changed. The limit and source check-in date persist in the plan
-input snapshot; future plans are labeled provisional. Future plans remain viewable;
-when their date arrives, check in and manually refresh to personalize that day.
+All incomplete tasks are considered, including overdue and later-week deadlines.
+The existing deadline, energy/difficulty, duration, and stable-ID ranking is reused.
+Overdue/due-today tasks take earliest capacity. Other tasks prefer on-time days
+with the least scheduled work minutes (then task count, then date). If no on-time
+slot exists, they remain eligible for a later day. Each task is assigned once.
+This is a deterministic balancing heuristic; deadlines and urgency can make days
+uneven. Daily order retains the ranking order.
+
+Every plan starts at 9 AM, including today, and ends by 10 PM. Durations are not
+shortened or split. Ten-minute breaks between tasks count against the 780-minute
+window. Five tasks is a maximum. Missing durations retain the labeled 30-minute
+default. Completed tasks are excluded. This generator replaces previous break
+customizations with the same standard suggestions used by Refresh.
+
+Tasks that cannot fit remain unscheduled in the normal calendar; their IDs, titles,
+and reasons are saved in today's plan snapshot and displayed below the weekly
+button, including after reopening. Deleted/completed tasks are filtered from this
+list. No additional Firestore fields or rules are needed.

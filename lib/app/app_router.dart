@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../core/design_system/lavendays_gallery.dart';
+import '../core/widgets/lavendays_error_toast.dart';
 import 'cadence_shell.dart';
 import '../features/capture/presentation/screens/capture_screen.dart';
 import '../features/auth/presentation/screens/sign_in_screen.dart';
@@ -10,8 +12,8 @@ import '../features/auth/providers/auth_providers.dart';
 import '../features/home/presentation/screens/home_screen.dart';
 import '../features/power/presentation/screens/power_screen.dart';
 import '../features/profile/presentation/screens/profile_screen.dart';
-import '../features/check_in/check_in.dart';
 import '../features/schedule/presentation/screens/schedule_screen.dart';
+import '../features/schedule/presentation/screens/today_plan_editor.dart';
 
 class AppRoutes {
   static const welcome = 'welcome';
@@ -31,6 +33,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   router = GoRouter(
     initialLocation: '/',
     redirect: (context, state) {
+      if (state.matchedLocation == LavendaysGallery.path) return null;
       final authState = ref.read(authStateProvider);
 
       if (authState is AsyncLoading) {
@@ -58,6 +61,14 @@ final appRouterProvider = Provider<GoRouter>((ref) {
     },
     routes: [
       GoRoute(
+        path: LavendaysGallery.path,
+        builder: (context, state) => const LavendaysGallery(),
+      ),
+      GoRoute(
+        path: '/backlog',
+        builder: (context, state) => const BacklogScreen(),
+      ),
+      GoRoute(
         path: '/',
         name: AppRoutes.welcome,
         builder: (context, state) => const WelcomeScreen(),
@@ -65,17 +76,19 @@ final appRouterProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/sign-up',
         name: AppRoutes.signUp,
-        builder: (context, state) => const SignUpScreen(),
+        builder: (context, state) =>
+            const LavendaysErrorToastHost(child: SignUpScreen()),
       ),
       GoRoute(
         path: '/sign-in',
         name: AppRoutes.signIn,
-        builder: (context, state) => const SignInScreen(),
+        builder: (context, state) =>
+            const LavendaysErrorToastHost(child: SignInScreen()),
       ),
       GoRoute(
-        path: '/capture',
-        name: AppRoutes.capture,
-        builder: (context, state) => const CaptureScreen(),
+        path: '/check-in',
+        name: AppRoutes.checkIn,
+        redirect: (context, state) => '/home?section=check-in',
       ),
       StatefulShellRoute.indexedStack(
         builder: (context, state, navigationShell) {
@@ -87,7 +100,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/home',
                 name: AppRoutes.home,
-                builder: (context, state) => const HomeScreen(),
+                builder: (context, state) => HomeScreen(
+                  showCheckIn:
+                      state.uri.queryParameters['section'] == 'check-in',
+                  showDeadlines:
+                      state.uri.queryParameters['section'] == 'deadlines',
+                ),
               ),
             ],
           ),
@@ -96,7 +114,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
               GoRoute(
                 path: '/schedule',
                 name: AppRoutes.schedule,
-                builder: (context, state) => const ScheduleScreen(),
+                builder: (context, state) => ScheduleScreen(
+                  showPlan: state.uri.queryParameters['view'] != 'calendar',
+                  planDate: DateTime.tryParse(
+                    state.uri.queryParameters['date'] ?? '',
+                  ),
+                ),
               ),
             ],
           ),
@@ -112,9 +135,9 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           StatefulShellBranch(
             routes: [
               GoRoute(
-                path: '/check-in',
-                name: AppRoutes.checkIn,
-                builder: (context, state) => const CheckInScreen(),
+                path: '/capture',
+                name: AppRoutes.capture,
+                builder: (context, state) => const CaptureScreen(),
               ),
             ],
           ),

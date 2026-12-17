@@ -1,0 +1,66 @@
+<!doctype html><meta charset=utf-8><title>Lavendays · Check-in review</title>
+<link rel=stylesheet href=tokens.css>
+<style>body{margin:0;display:flex;gap:16px;background:var(--border);overflow:auto;scroll-snap-type:x mandatory}canvas{width:390px;height:850px;scroll-snap-align:start;flex:none}</style>
+<body><script type=module>
+for(const [file,weight] of [['Fraunces-Variable','100 900'],['InstrumentSans-Regular','400'],['InstrumentSans-Medium','500'],['InstrumentSans-SemiBold','600'],['InstrumentSans-Bold','700']]){
+ const face=new FontFace(file.startsWith('F')?'Fraunces':'Instrument Sans','url(fonts/'+file+'.ttf)',{weight})
+ document.fonts.add(await face.load())
+}
+const token=k=>getComputedStyle(document.body).getPropertyValue('--'+k).trim()
+const [bg,paper,sel,ink,sub,plum,line,edge,mid,light]=['canvas','surface','selection','ink','secondary','action','border','outline','accent','error-surface'].map(token)
+for(let n=1;n<=5;n++){
+ const el=document.body.appendChild(document.createElement('canvas'));el.width=780;el.height=1700
+ const c=el.getContext('2d');c.scale(2,2);c.lineCap=c.lineJoin='round'
+ function box(x,y,w,h,r,f,s,b=1){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=b;c.stroke()}}
+ function t(v,x,y,z=14,f=ink,w=400,a='left',family='Instrument Sans',max=346){c.font=w+' '+z+'px "'+family+'", "Segoe UI Emoji"';c.fillStyle=f;c.textAlign=a;c.fillText(v,x,y,max)}
+ const emoji=(v,x,y,z)=>t(v,x,y,z,ink,400,'center','Segoe UI Emoji')
+ const center=(v,x,y,z=12,f=sub,w=500)=>t(v,x,y,z,f,w,'center')
+ function path(d,x,y,f,b=1.8,fill=false){c.save();c.translate(x,y);c.strokeStyle=c.fillStyle=f;c.lineWidth=b;const p=new Path2D(d);fill?c.fill(p):c.stroke(p);c.restore()}
+ box(0,0,390,850,0,bg)
+ t('Good evening,',24,38,14,sub);t('Lemon',24,74,30,ink,500,'left','Fraunces')
+ box(316,23,1,57,0,edge);center('Wed',348,35);t('16',348,60,24,ink,500,'center','Fraunces');center('Dec',348,76)
+ ;['Plan','Deadlines','Check-in'].forEach((s,i)=>t(s,[24,77,166][i],119,14,i===2?plum:sub,500))
+ box(24,136,342,1,0,line);box(166,134,60,3,2,plum)
+ box(0,770,390,80,0,paper)
+ const icons=['M3 11L12 3L21 11H19V20H14V14H10V20H5V11Z','M3 5H21V22H3ZM3 10H21M7 3V6M17 3V6','M14 2L6 14H11L10 22L17 10H13Z','M2 5H9M5.5 1.5V9M3 12V21H22V7H17L15 5H12M17 14A4 4 0 1 1 9 14A4 4 0 1 1 17 14','M15.5 8A3.5 3.5 0 1 1 8.5 8A3.5 3.5 0 1 1 15.5 8M5 19V17Q12 11 19 17V19Z']
+ ;['Today','Schedule','Focus','Capture','Profile'].forEach((v,i)=>{let x=39+78*i;if(!i)box(x-32,784,64,32,16,sel);path(icons[i],x-12,788,i?sub:plum,1.75,i===0||i===2);center(v,x,832,12,i?sub:ink)})
+ if(n<5){
+ if(n===1){t('☀️ Start your day with a quick check-in. Four',24,164,14,sub);t('questions shape today’s focus curve.',24,185,14,sub)}
+ const y=n===1?206:150
+ for(let j=0;j<4;j++)box(24+j*86.5,y,82.5,4,2,j<n?plum:line)
+ t(n+' of 4',24,y+24,12,sub,500)
+ if(n>1){box(24,194,40,40,12,line);path('M47 208L41 214L47 220',0,0,ink)}
+ const q=n===1?354:346
+ emoji(['','⏰','🛌','🌙','💭'][n],49,q-49,40)
+ t(['','When did you wake up?','How long did you sleep?','How well did you sleep?','How do you feel right now?'][n],24,q,28,ink,400,'left','Fraunces',342)
+ t(['','Your focus curve starts here.','Your best guess for last night.','','Pick any that fit, or skip.'][n],24,q+28,14,sub)
+ box(24,714,342,40,12,plum);center(n===4?'Save check-in':'Next',n===4?206:195,739,14,paper,600)
+ if(n===4)path('M139 735L143 739L151 730',0,0,paper)
+ if(n<=2){
+ if(n===1)t('10:00 AM',195,459,55,ink,400,'center','Fraunces')
+ else{t('7',121,451,55,ink,400,'left','Fraunces');t('h',155,451,21,sub);t('30',176,451,55,ink,400,'left','Fraunces');t('m',250,451,21,sub)}
+ let h=q+153,x=n===1?244:213
+ box(48,h-3,294,6,3,line);box(48,h-4,x-48,8,4,plum)
+ if(n===2)for(let i=0;i<17;i++)box(49+i*18,h-1.5,3,3,2,mid)
+ box(x-12,h-12,24,24,12,plum)
+ const labels=n===1?['4 AM','7 AM','10 AM','1 PM']:['3h','5h','7h','9h','11h']
+ labels.forEach((s,i)=>center(s,51+i*288/(labels.length-1),h+36,11))
+ }
+ if(n===3)['Deep','Good','Okay','Light','Rough'].forEach((s,i)=>{let a=375+i*60;box(24,a,342,51,12,i?paper:sel,i?line:plum,i?1:1.5);emoji(['🤩','😌','🙂','🙁','😫'][i],49,a+33,21);t(s,75,a+31,14,ink,500)})
+ if(n===3){box(336,392,17,17,9,plum);path('M340 400L343 403L349 397',0,0,paper,1.5)}
+ if(n===4)['Calm','Energized','Foggy','Stressed','Tired','Motivated'].forEach((s,i)=>{let x=24+i%2*175,a=402+Math.floor(i/2)*97;box(x,a,167,88,12,paper,line);emoji(['🧘','⚡','☁️','😣','🥱','💪'][i],x+83.5,a+43,28);center(s,x+83.5,a+71,14,ink)})
+ }else{
+ t('✅ You’re checked in',24,167,16,ink,600);t('5:26 PM',24,185,12,sub)
+ path('M0 12L1 9L10 0L12 2L3 11ZM8 2L10 4',246,163,plum,1.4);t('Edit answers',269,174,14,plum,500)
+ box(24,201,342,66,12,sel);t('⏰ Woke 10:00 AM   🛌 7h 30m   🤩 Deep',36,226);t('🧘 Calm, Energized',36,251)
+ box(24,283,342,259,16,paper,line);path(icons[2],44,303,plum,1,true);t('Your focus curve',71,320,16,ink,700);t('Next best 7:15 PM–8:15 PM',44,342,12,sub,700)
+ const past='M45 420C56 420 61 405 73 405S91 384 102 386S119 390 132 392S160 415 170 416L186 416',future='M186 416C203 416 216 402 230 404S255 416 270 426S290 432 303 437S330 457 345 458'
+ path(past+'V462H45Z',0,0,bg,1,true);path(future+'V462H186Z',0,0,sel,1,true)
+ path(past,0,0,edge,2);path(future,0,0,plum,3);c.setLineDash([2,4]);path('M186 380V462',0,0,edge,1);c.setLineDash([]);box(181,411,10,10,5,plum,paper,1.5)
+ box(202,358,54,20,10,plum);center('PEAK',229,372,12,paper,700)
+ box(45,470,300,8,4,line);box(186,470,159,8,4,light);box(186,470,112,8,0,mid);box(186,470,75,8,0,plum)
+ t('10:00 AM',45,494,11,sub,700);center('Now',186,494,11,plum,700);t('2:00 AM',345,494,11,sub,700,'right')
+ ;['Hard tasks','Medium','Light'].forEach((s,i)=>{let x=[45,137,215][i];box(x,513,10,10,3,[plum,mid,light][i]);t(s,x+16,522,11,sub,700)})
+ }
+}
+</script>

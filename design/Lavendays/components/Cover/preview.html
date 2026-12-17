@@ -1,0 +1,35 @@
+<!-- @dsCard height=288 -->
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;background:var(--canvas)}
+.cv{position:relative;width:960px;height:288px;overflow:hidden}
+.cv svg{position:absolute;left:480px;top:0}
+.sel{fill:var(--selection)} .act{fill:var(--action)} .ink{fill:var(--ink)} .acc{fill:var(--accent)} .sur{fill:var(--surface)}
+.tile{rx:var(--radius-lg)}
+.txt{position:absolute;left:var(--space-8);bottom:var(--space-8);max-width:440px}
+.nm{font-family:var(--font-serif);font-weight:700;font-size:88px;line-height:.95;color:var(--ink);margin:0;letter-spacing:-1px}
+.tg{font-family:var(--font-sans);font-size:14px;line-height:20px;color:var(--secondary);margin:var(--space-2) 0 0}
+</style></head><body><div class="cv">
+<svg width="480" height="288" viewBox="0 0 480 288" aria-hidden="true">
+<!-- blocks: selection 200x288 slab, action 264x176 bleeding top-right, ink 120x96, surface 128x96; all radius-lg
+     arrangement: one tall slab with a stacked pair of satellites, flush on space-4 gaps
+     pattern: literal motif (lavender sprig) built from accent pills, because the brand is named and drawn after lavender
+     steps: space-4 (16) gaps, radius-lg tiles, pills 16x32 with half-width radius -->
+<rect class="sel tile" x="0" y="-16" width="200" height="320"/>
+<rect class="act tile" x="216" y="-16" width="280" height="192"/>
+<rect class="ink tile" x="216" y="192" width="120" height="112"/>
+<rect class="sur tile" x="352" y="192" width="144" height="112"/>
+<g class="acc">
+<rect x="92" y="236" width="8" height="64" rx="4" transform="rotate(-18 96 268)"/>
+<rect x="104" y="40" width="16" height="32" rx="8"/>
+<rect x="84" y="72" width="16" height="32" rx="8" transform="rotate(-28 92 88)"/>
+<rect x="114" y="80" width="16" height="32" rx="8" transform="rotate(28 122 96)"/>
+<rect x="76" y="112" width="16" height="32" rx="8" transform="rotate(-28 84 128)"/>
+<rect x="106" y="120" width="16" height="32" rx="8" transform="rotate(28 114 136)"/>
+<rect x="68" y="152" width="16" height="32" rx="8" transform="rotate(-28 76 168)"/>
+<rect x="98" y="160" width="16" height="32" rx="8" transform="rotate(28 106 176)"/>
+<rect x="64" y="192" width="16" height="32" rx="8" transform="rotate(-28 72 208)"/>
+<rect x="92" y="198" width="16" height="32" rx="8" transform="rotate(28 100 214)"/>
+</g>
+</svg>
+<div class="txt"><h1 class="nm">Lavendays</h1><p class="tg">A calm day planner in lavender, paper and Fraunces.</p></div>
+</div></body></html>

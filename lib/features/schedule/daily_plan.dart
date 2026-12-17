@@ -21,8 +21,15 @@ List<Task> eligiblePlanTasks(List<Task> tasks, DateTime date) {
   return tasks.where((t) => !t.isCompleted && !t.dueDate.isAfter(end)).toList();
 }
 
-List<Task> rankPlanTasks(List<Task> tasks, DateTime date, String energy) {
-  final ranked = eligiblePlanTasks(tasks, date);
+List<Task> rankPlanTasks(
+  List<Task> tasks,
+  DateTime date,
+  String energy, {
+  bool includeAll = false,
+}) {
+  final ranked = includeAll
+      ? tasks.where((t) => !t.isCompleted).toList()
+      : eligiblePlanTasks(tasks, date);
 
   final levels = energy == 'High'
       ? [TaskDifficulty.difficult, TaskDifficulty.medium, TaskDifficulty.easy]
@@ -57,9 +64,58 @@ List<Task> rankPlanTasks(List<Task> tasks, DateTime date, String energy) {
   return ranked;
 }
 
+List<Task> workScheduledFor(List<Task> tasks, DateTime date) =>
+    tasks.where((task) => task.workDate == taskDate(date)).toList();
+
+int plannedWorkMinutes(Iterable<Task> tasks) =>
+    tasks.fold(0, (total, task) => total + (task.estimatedMinutes ?? 30));
+
+typedef FocusBlock = ({
+  Task task,
+  int earliest,
+  int start,
+  int duration,
+  int end,
+  int pause,
+});
+
+Iterable<FocusBlock> focusBlocks(DailyPlan? plan, List<Task> tasks) sync* {
+  var next = plan?.startMinutes ?? 540;
+  for (var i = 0; i < tasks.length; i++) {
+    final task = tasks[i];
+    final start = plan?.blockStart(task.id, next) ?? next;
+    final duration = plan?.duration(task) ?? task.estimatedMinutes ?? 30;
+    final end = start + duration;
+    final pause = plan?.pause(task.id) ?? 10;
+    yield (
+      task: task,
+      earliest: i == 0 ? 0 : next,
+      start: start,
+      duration: duration,
+      end: end,
+      pause: pause,
+    );
+    next = end + pause;
+  }
+}
+
+List<Task> dailyTimelineTasks(
+  DailyPlan? plan,
+  List<Task> tasks,
+  DateTime date,
+) => [
+  ...?plan?.visibleTasks(tasks.where((task) => task.workDate == null).toList()),
+  ...workScheduledFor(tasks, date),
+];
+
 String planInputs(List<Task> tasks, DateTime date, DailyCheckIn checkIn) {
-  final eligible = eligiblePlanTasks(tasks, date)
-    ..sort((a, b) => a.id.compareTo(b.id));
+  final eligible = [
+    ...eligiblePlanTasks(
+      tasks.where((task) => task.workDate == null).toList(),
+      date,
+    ),
+    ...workScheduledFor(tasks, date).where((task) => !task.isCompleted),
+  ]..sort((a, b) => a.id.compareTo(b.id));
 
   final moods = checkIn.moods.toList()..sort();
 
@@ -157,6 +213,7 @@ class DailyPlan {
     starts: {...starts, task.id: start},
     manuallyEdited: true,
   );
+
   int blockStart(String id, int earliest) =>
       (starts[id] ?? earliest) > earliest ? starts[id]! : earliest;
 
@@ -311,6 +368,7 @@ class DailyPlanView extends ConsumerStatefulWidget {
     required this.tasks,
 
     required this.taskBuilder,
+    this.onViewDate,
   });
 
   final DateTime date;
@@ -320,6 +378,7 @@ class DailyPlanView extends ConsumerStatefulWidget {
   final List<Task> tasks;
 
   final Widget Function(Task) taskBuilder;
+  final ValueChanged<DateTime>? onViewDate;
 
   @override
   ConsumerState<DailyPlanView> createState() => _DailyPlanViewState();
@@ -329,6 +388,124 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
   bool _busy = false;
 
   String? _error;
+
+  List<Task> get _automaticTasks =>
+      widget.tasks.where((task) => task.workDate == null).toList();
+
+  Future<void> _changeWorkDate(Task task) async {
+    final user = ref.read(taskUserIdProvider);
+    if (user == null || _busy) return;
+    final repository = ref.read(taskRepositoryProvider);
+    final plans = ref.read(planRepositoryProvider);
+    final messenger = ScaffoldMessenger.of(context);
+    final viewDate = widget.onViewDate;
+    final result = await showDialog<({DateTime? date})>(
+      context: context,
+      builder: (context) => _WorkDateDialog(
+        task: task,
+        today: widget.today,
+        capacityWarning: (date) async {
+          final plan = await plans
+              .watch(user, checkInDate(date))
+              .first
+              .timeout(const Duration(seconds: 10));
+          final pinned = workScheduledFor(widget.tasks, date);
+          final recommended = plan?.visibleTasks(_automaticTasks) ?? [];
+          final scheduled = [
+            task,
+            ...pinned.where((item) => item.id != task.id && !item.isCompleted),
+          ];
+          final remaining = recommended
+              .where((item) => item.id != task.id && !item.isCompleted)
+              .toList();
+          var end = plan?.startMinutes ?? 540;
+          for (final item in remaining) {
+            end = plan!.blockStart(item.id, end) + plan.duration(item);
+            if (item != remaining.last) end += plan.pause(item.id);
+          }
+          final breaks = remaining.isEmpty
+              ? scheduled.length - 1
+              : scheduled.length;
+          return scheduled.length + remaining.length > 5 ||
+              end + plannedWorkMinutes(scheduled) + breaks * 10 > 1320;
+        },
+      ),
+    );
+    if (!mounted ||
+        result == null ||
+        result.date == task.workDate ||
+        ref.read(taskUserIdProvider) != user) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await repository.setWorkDate(user, task, result.date);
+      if (!mounted) return;
+      final date = result.date;
+      final label = date == null
+          ? null
+          : MaterialLocalizations.of(context).formatMediumDate(date);
+      final updated = Task.fromMap(task.id, {
+        ...task.toMap(),
+        'workDate': date == null ? null : taskDateKey(date),
+      });
+      messenger.showSnackBar(
+        SnackBar(
+          persist: false,
+          duration: const Duration(seconds: 5),
+          content: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  label == null ? 'Work date cleared' : 'Moved to $label',
+                ),
+              ),
+              if (date != null && viewDate != null)
+                TextButton(
+                  style: TextButton.styleFrom(
+                    foregroundColor:
+                        Theme.of(context).snackBarTheme.actionTextColor ??
+                        Theme.of(context).colorScheme.primary,
+                  ),
+                  onPressed: () => viewDate(date),
+                  child: const Text('View day'),
+                ),
+            ],
+          ),
+          action: SnackBarAction(
+            label: 'Undo',
+            onPressed: () async {
+              try {
+                await repository.setWorkDate(user, updated, task.workDate);
+              } catch (_) {
+                if (messenger.mounted) {
+                  messenger.showSnackBar(
+                    const SnackBar(
+                      content: Text(
+                        'Could not undo. The work date may have changed.',
+                      ),
+                    ),
+                  );
+                }
+              }
+            },
+          ),
+        ),
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () =>
+              _error = 'Could not change the work date. Refresh and try again.',
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   late int _start =
       ((DateTime.now().hour * 60 + DateTime.now().minute + 14) ~/ 15 * 15)
@@ -510,29 +687,27 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
     }
   }
 
-  List<Widget> _timeline(DailyPlan plan, bool editable) {
-    final tasks = plan.visibleTasks(widget.tasks);
-
-    var minutes = plan.startMinutes;
+  List<Widget> _timeline(DailyPlan? plan, List<Task> scheduled, bool editable) {
+    final tasks = dailyTimelineTasks(plan, widget.tasks, widget.date);
+    final automaticCount = tasks.length - scheduled.length;
+    final blocks = focusBlocks(plan, tasks).toList();
 
     final rows = <Widget>[];
 
     for (var i = 0; i < tasks.length; i++) {
-      final task = tasks[i];
-
-      final earliest = i == 0 ? 0 : minutes;
-      minutes = plan.blockStart(task.id, minutes);
-      final blockStart = minutes;
-      final duration = plan.duration(task);
-
-      final end = minutes + duration;
+      final (:task, :earliest, :start, :duration, :end, :pause) = blocks[i];
+      final editBlock = editable && !_busy && i < automaticCount;
+      final usesDefault =
+          (plan?.defaultDurations.contains(task.id) ?? false) ||
+          (task.estimatedMinutes == null &&
+              !(plan?.durations.containsKey(task.id) ?? false));
 
       final taskRow = _row(
-        _clock(minutes),
+        _clock(start),
         GestureDetector(
-          onTap: _busy || !editable
+          onTap: !editBlock
               ? null
-              : () => _editTask(plan, task, blockStart, earliest),
+              : () => _editTask(plan!, task, start, earliest),
           child: Container(
             padding: const EdgeInsets.all(14),
 
@@ -557,7 +732,7 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
               children: [
                 Draggable<String>(
                   data: task.id,
-                  maxSimultaneousDrags: editable && !_busy ? 1 : 0,
+                  maxSimultaneousDrags: editBlock ? 1 : 0,
                   feedback: Material(
                     elevation: 8,
                     borderRadius: BorderRadius.circular(12),
@@ -570,7 +745,9 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
                     ),
                   ),
                   child: Tooltip(
-                    message: 'Drag to reorder',
+                    message: i < automaticCount
+                        ? 'Drag to reorder'
+                        : 'Scheduled work',
                     child: Icon(
                       Icons.drag_indicator,
                       color: editable
@@ -605,7 +782,7 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
                       ),
 
                       Text(
-                        '${formatDuration(duration)}${plan.defaultDurations.contains(task.id) || (task.estimatedMinutes == null && !plan.durations.containsKey(task.id)) ? " · default" : ""} · until ${_clock(end)}',
+                        '${formatDuration(duration)}${usesDefault ? " · default" : ""} · until ${_clock(end)}',
                         style: const TextStyle(
                           color: Color(0xFF655B7B),
                           fontSize: 12,
@@ -619,6 +796,12 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
                           fontSize: 12,
                         ),
                       ),
+                      if (!widget.date.isBefore(widget.today) &&
+                          !task.isCompleted)
+                        TextButton(
+                          onPressed: _busy ? null : () => _changeWorkDate(task),
+                          child: const Text('Change work date'),
+                        ),
                     ],
                   ),
                 ),
@@ -641,11 +824,13 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
         DragTarget<String>(
           key: ValueKey('plan-task-${task.id}'),
           onWillAcceptWithDetails: (details) =>
-              editable && !_busy && details.data != task.id,
+              editBlock && details.data != task.id,
           onAcceptWithDetails: (details) {
             final old = tasks.indexWhere((t) => t.id == details.data);
             if (old >= 0) {
-              _savePlan(plan.rearrange(widget.tasks, old, old < i ? i + 1 : i));
+              _savePlan(
+                plan!.rearrange(_automaticTasks, old, old < i ? i + 1 : i),
+              );
             }
           },
           builder: (context, candidates, rejected) => Container(
@@ -660,20 +845,16 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
         ),
       );
 
-      minutes = end;
-
       if (i < tasks.length - 1) {
-        final pause = plan.pause(task.id);
-
         rows.add(
           _row(
-            _clock(minutes),
+            _clock(end),
             Material(
               color: const Color(0xFFFFF2F1),
               borderRadius: BorderRadius.circular(18),
               child: InkWell(
                 borderRadius: BorderRadius.circular(18),
-                onTap: _busy || !editable ? null : () => _break(plan, task.id),
+                onTap: !editBlock ? null : () => _break(plan!, task.id),
 
                 child: Padding(
                   padding: const EdgeInsets.all(14),
@@ -719,8 +900,6 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
             ),
           ),
         );
-
-        minutes += pause;
       }
     }
 
@@ -786,14 +965,30 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
       _error = null;
     });
 
+    final start = previous?.startMinutes ?? _start;
+    final scheduled = workScheduledFor(
+      widget.tasks,
+      widget.date,
+    ).where((task) => !task.isCompleted).toList();
+    final recommended = <Task>[];
+    var minutes = plannedWorkMinutes(scheduled);
+    for (final task in rankPlanTasks(
+      _automaticTasks,
+      widget.date,
+      checkIn.energy,
+    )) {
+      final count = scheduled.length + recommended.length;
+      if (count >= 5) break;
+      final duration = task.estimatedMinutes ?? 30;
+      if (scheduled.isNotEmpty &&
+          start + minutes + duration + count * 10 > 1320) {
+        continue;
+      }
+      recommended.add(task);
+      minutes += duration;
+    }
     final plan = DailyPlan(
-      taskIds: rankPlanTasks(
-        widget.tasks,
-
-        widget.date,
-
-        checkIn.energy,
-      ).take(5).map((t) => t.id).toList(),
+      taskIds: recommended.map((task) => task.id).toList(),
 
       generatedAt: DateTime.now(),
 
@@ -801,25 +996,14 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
 
       energy: checkIn.energy,
 
-      startMinutes: previous?.startMinutes ?? _start,
+      startMinutes: start,
 
       defaultDurations: [
-        for (final t in rankPlanTasks(
-          widget.tasks,
-          widget.date,
-          checkIn.energy,
-        ).take(5))
+        for (final t in recommended)
           if (t.estimatedMinutes == null) t.id,
       ],
 
-      durations: {
-        for (final t in rankPlanTasks(
-          widget.tasks,
-          widget.date,
-          checkIn.energy,
-        ).take(5))
-          t.id: t.estimatedMinutes ?? 30,
-      },
+      durations: {for (final t in recommended) t.id: t.estimatedMinutes ?? 30},
     );
 
     try {
@@ -847,6 +1031,7 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
     final date = checkInDate(widget.date);
 
     final isToday = widget.date == widget.today;
+    final scheduled = workScheduledFor(widget.tasks, widget.date);
 
     final key = (user: user, date: date);
 
@@ -945,7 +1130,7 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
                     child: const Text('Generate plan'),
                   ),
 
-                if (!isToday && plan == null)
+                if (!isToday && plan == null && scheduled.isEmpty)
                   const Text(
                     'No saved plan for this day. Use Plan rest of week from today.',
                   ),
@@ -961,23 +1146,19 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
 
                 if (plan != null) ...[
                   if (plan.weekInfo['weekly'] == true)
-                    Text(
-                      'Provisional · based on ${plan.weekInfo['sourceDate']} check-in · ${plan.weekInfo['workLimitMinutes']} min work limit',
-                    ),
-                  Text(
-                    '${plan.energy} energy when generated · ${TimeOfDay.fromDateTime(plan.generatedAt).format(context)}',
-                  ),
+                    const Text('Provisional plan'),
 
                   if (isToday && changed)
                     const Text('Updates available · refresh to reorder'),
+                ],
 
+                if (plan != null || scheduled.isNotEmpty) ...[
                   const SizedBox(height: 8),
-
-                  if (plan.visibleTasks(widget.tasks).isEmpty)
+                  if ((plan?.visibleTasks(_automaticTasks).isEmpty ?? true) &&
+                      scheduled.isEmpty)
                     const Text('No remaining tasks in this plan.'),
-
                   Text(
-                    '${plan.visibleTasks(widget.tasks).length} FOCUS BLOCKS',
+                    '${(plan?.visibleTasks(_automaticTasks).length ?? 0) + scheduled.length} FOCUS BLOCKS',
                     style: const TextStyle(
                       color: Color(0xFF5F526F),
                       fontWeight: FontWeight.w700,
@@ -986,12 +1167,109 @@ class _DailyPlanViewState extends ConsumerState<DailyPlanView> {
 
                   const SizedBox(height: 16),
 
-                  ..._timeline(plan, isToday),
+                  ..._timeline(plan, scheduled, isToday),
                 ],
               ],
             );
           },
         );
+  }
+}
+
+class _WorkDateDialog extends StatefulWidget {
+  const _WorkDateDialog({
+    required this.task,
+    required this.today,
+    required this.capacityWarning,
+  });
+
+  final Task task;
+  final DateTime today;
+  final Future<bool> Function(DateTime) capacityWarning;
+
+  @override
+  State<_WorkDateDialog> createState() => _WorkDateDialogState();
+}
+
+class _WorkDateDialogState extends State<_WorkDateDialog> {
+  late DateTime? _date = widget.task.workDate;
+  String? _capacity;
+  bool _checking = false;
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _date == null || _date!.isBefore(widget.today)
+          ? widget.today
+          : _date!,
+      firstDate: widget.today,
+      lastDate: DateTime(2100, 12, 31),
+    );
+    if (!mounted || date == null) return;
+    setState(() {
+      _date = date;
+      _capacity = null;
+      _checking = true;
+    });
+    try {
+      if (await widget.capacityWarning(date) && mounted) {
+        setState(() => _capacity = 'This day may exceed the planned workload.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _capacity = 'Could not check this day’s workload.');
+      }
+    } finally {
+      if (mounted) setState(() => _checking = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final dates = MaterialLocalizations.of(context);
+    final date = _date;
+    return AlertDialog(
+      scrollable: true,
+      title: const Text('Change work date'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.task.title),
+          Text('Due ${dates.formatFullDate(widget.task.dueDate)}'),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Work date'),
+            subtitle: Text(
+              date == null ? 'Choose a date' : dates.formatFullDate(date),
+            ),
+            trailing: const Icon(Icons.calendar_month),
+            onTap: _checking ? null : _pickDate,
+          ),
+          if (date != null && date.isAfter(widget.task.dueDate))
+            const Text('This work date is after the deadline.'),
+          if (_capacity != null) Text(_capacity!),
+          if (_checking) const LinearProgressIndicator(),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        if (widget.task.workDate != null)
+          TextButton(
+            onPressed: () => Navigator.pop(context, (date: null as DateTime?)),
+            child: const Text('Clear work date'),
+          ),
+        FilledButton(
+          onPressed: _checking || date == null || date == widget.task.workDate
+              ? null
+              : () => Navigator.pop(context, (date: date)),
+          child: const Text('Save work date'),
+        ),
+      ],
+    );
   }
 }
 
@@ -1044,7 +1322,6 @@ class _PlanTaskEditorState extends State<PlanTaskEditor> {
                   '${_start ~/ 60}:${(_start % 60).toString().padLeft(2, '0')}',
               decoration: const InputDecoration(
                 labelText: 'Start time (24-hour HH:mm)',
-                helperText: 'Later blocks shift to prevent overlaps.',
               ),
               validator: (v) {
                 final parts = (v ?? '').split(':');
@@ -1138,6 +1415,7 @@ class _PlanTaskEditorState extends State<PlanTaskEditor> {
               id: widget.task.id,
               title: _title,
               dueDate: _due,
+              workDate: widget.task.workDate,
               subject: _subject,
               notes: _notes,
               difficulty: _difficulty,

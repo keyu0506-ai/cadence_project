@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:cadence_project/core/design_system/lavendays.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -19,7 +21,12 @@ class MemoryCheckIns implements CheckInRepository {
 
   @override
   Future<void> save(String user, String date, DailyCheckIn entry) async {
-    if (fail) throw StateError('offline');
+    if (fail) {
+      throw FirebaseException(
+        plugin: 'cloud_firestore',
+        code: 'permission-denied',
+      );
+    }
     values['$user/$date'] = entry;
     changes.add(null);
   }
@@ -125,13 +132,13 @@ void main() {
     expect(high.focusAt(11), greaterThan(low.focusAt(11)));
     expect(DailyCheckIn.fromMap(high.toMap()).moods, {'Calm', 'Energized'});
     expect(
-      () => DailyCheckIn(
+      DailyCheckIn(
         sleepMinutes: 480,
         wakeMinutes: 420,
         quality: 3,
         moods: {},
-      ),
-      throwsFormatException,
+      ).score,
+      closeTo(.78125, .00001),
     );
     expect(
       () => DailyCheckIn(sleepMinutes: 1500, quality: 3, moods: {'Calm'}),
@@ -141,7 +148,7 @@ void main() {
   testWidgets(
     'Multiple moods save and updating replaces the same daily entry',
     (tester) async {
-      tester.view.physicalSize = const Size(390, 1500);
+      tester.view.physicalSize = const Size(390, 850);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -157,17 +164,29 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.scrollUntilVisible(
-        find.text('Choose wake-up time'),
-        200,
-        scrollable: find.byType(Scrollable).first,
+      expect(find.text('When did you wake up?'), findsOneWidget);
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('How long did you sleep?'), findsOneWidget);
+      final back = find.byIcon(Icons.chevron_left_rounded);
+      expect(
+        tester.getCenter(back).dy,
+        lessThan(tester.getCenter(find.text('🛌')).dy),
       );
-      await tester.tap(find.text('Choose wake-up time'));
+      await tester.tap(back);
       await tester.pumpAndSettle();
-      await tester.tap(find.text('OK'));
+      expect(find.text('When did you wake up?'), findsOneWidget);
+      await tester.tap(find.text('Next'));
       await tester.pumpAndSettle();
-      await tester.ensureVisible(find.text('Good'));
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('How well did you sleep?'), findsOneWidget);
       await tester.tap(find.text('Good'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Next'));
+      await tester.pumpAndSettle();
+      expect(find.text('How do you feel right now?'), findsOneWidget);
+
       await tester.tap(find.text('Calm'));
       await tester.tap(find.text('Energized'));
       await tester.pumpAndSettle();
@@ -179,6 +198,14 @@ void main() {
       await tester.tap(find.text('Save check-in'));
       await tester.pumpAndSettle();
       expect(repo.values.values.single.moods, {'Calm', 'Energized'});
+      expect(find.text('Your focus curve'), findsOneWidget);
+      expect(find.textContaining('Calm, Energized'), findsOneWidget);
+      await tester.tap(find.text('Edit answers'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+      }
       await tester.scrollUntilVisible(
         find.text('Tired'),
         -200,
@@ -191,10 +218,34 @@ void main() {
         250,
         scrollable: find.byType(Scrollable).first,
       );
+      repo.fail = true;
       await tester.tap(find.text('Save check-in'));
       await tester.pumpAndSettle();
+      final error = find.textContaining('Firestore denied');
+      expect(tester.widget<Text>(error).style?.color, Lavendays.errorInk);
+      expect(repo.values.values.single.moods, {'Calm', 'Energized'});
+      repo.fail = false;
+      await tester.ensureVisible(find.text('Save check-in'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save check-in'));
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
       expect(repo.values.length, 1);
       expect(repo.values.values.single.moods, contains('Tired'));
+      await tester.tap(find.text('Edit answers'));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 3; i++) {
+        await tester.tap(find.text('Next'));
+        await tester.pumpAndSettle();
+      }
+      for (final mood in ['Calm', 'Energized', 'Tired']) {
+        await tester.tap(find.text(mood));
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Save check-in'));
+      await tester.pumpAndSettle();
+      expect(repo.values.values.single.moods, isEmpty);
+      expect(find.text('Your focus curve'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

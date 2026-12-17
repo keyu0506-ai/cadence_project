@@ -1,11 +1,11 @@
 {
-    "name": "cadence_project",
-    "short_name": "cadence_project",
+    "name": "Lavendays",
+    "short_name": "Lavendays",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F4EFFB",
+    "theme_color": "#F4EFFB",
+    "description": "A smart task planner and scheduler.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

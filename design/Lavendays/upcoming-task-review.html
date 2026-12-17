@@ -1,0 +1,66 @@
+<!doctype html><meta charset=utf-8><title>Lavendays · Upcoming task · 5:45 PM</title>
+<link rel=stylesheet href=tokens.css>
+<style>body{margin:0;display:flex;gap:16px;background:var(--border);overflow:auto;scroll-snap-type:x mandatory}canvas{width:390px;height:850px;scroll-snap-align:start;flex:none}</style>
+<body><script type=module>
+for(const [file,weight] of [['Fraunces-Variable','100 900'],['InstrumentSans-Regular','400'],['InstrumentSans-Medium','500'],['InstrumentSans-SemiBold','600'],['InstrumentSans-Bold','700']]){
+ const face=new FontFace(file.startsWith('F')?'Fraunces':'Instrument Sans','url(fonts/'+file+'.ttf)',{weight})
+ document.fonts.add(await face.load())
+}
+const token=k=>getComputedStyle(document.body).getPropertyValue('--'+k).trim()
+const [bg,paper,sel,ink,sub,plum,line,edge,mid,light]=['canvas','surface','selection','ink','secondary','action','border','outline','accent','error-surface'].map(token)
+{
+ const el=document.body.appendChild(document.createElement('canvas'));el.width=780;el.height=1700
+ const c=el.getContext('2d');c.scale(2,2);c.lineCap=c.lineJoin='round'
+ function box(x,y,w,h,r,f,s,b=1){c.beginPath();c.roundRect(x,y,w,h,r);c.fillStyle=f;c.fill();if(s){c.strokeStyle=s;c.lineWidth=b;c.stroke()}}
+ function t(v,x,y,z=14,f=ink,w=400,a='left',family='Instrument Sans',max=346){c.font=w+' '+z+'px "'+family+'", "Segoe UI Emoji"';c.fillStyle=f;c.textAlign=a;c.fillText(v,x,y,max)}
+
+ const center=(v,x,y,z=12,f=sub,w=500)=>t(v,x,y,z,f,w,'center')
+ function path(d,x,y,f,b=1.8,fill=false){c.save();c.translate(x,y);c.strokeStyle=c.fillStyle=f;c.lineWidth=b;const p=new Path2D(d);fill?c.fill(p):c.stroke(p);c.restore()}
+ box(0,0,390,850,0,bg)
+ t('Good evening,',24,38,14,sub);t('Lemon',24,74,30,ink,500,'left','Fraunces')
+ box(316,23,1,57,0,edge);center('Wed',348,35);t('16',348,60,24,ink,500,'center','Fraunces');center('Dec',348,76)
+ ;['Plan','Deadlines','Check-in'].forEach((s,i)=>t(s,[24,77,166][i],119,14,i===0?plum:sub,500))
+ box(24,136,342,1,0,line);box(24,134,29,3,2,plum)
+ box(0,770,390,80,0,paper)
+ const icons=['M3 11L12 3L21 11H19V20H14V14H10V20H5V11Z','M3 5H21V22H3ZM3 10H21M7 3V6M17 3V6','M14 2L6 14H11L10 22L17 10H13Z','M2 5H9M5.5 1.5V9M3 12V21H22V7H17L15 5H12M17 14A4 4 0 1 1 9 14A4 4 0 1 1 17 14','M15.5 8A3.5 3.5 0 1 1 8.5 8A3.5 3.5 0 1 1 15.5 8M5 19V17Q12 11 19 17V19Z']
+ ;['Today','Schedule','Focus','Capture','Profile'].forEach((v,i)=>{let x=39+78*i;if(!i)box(x-32,784,64,32,16,sel);path(icons[i],x-12,788,i?sub:plum,1.75,i===0||i===2);center(v,x,832,12,i?sub:ink)})
+
+ t('3 tasks · 2 h',24,163,12,sub)
+ path('M95 201V354',0,0,plum,1.5)
+ function event(y,time,active=false){
+   t(time,83,y+4,11.5,active?plum:sub,active?600:400,'right')
+   const diamond='M0 -4.5L4.5 0L0 4.5L-4.5 0Z'
+   path(diamond,95,y,active?plum:bg,1.5,true)
+   path(diamond,95,y,plum,1.5)
+ }
+ event(201,'10:00 AM')
+ event(270,'11:00 AM')
+ event(354,'6:00 PM',true)
+ t('Creative Computing · 45 min',114,203,11.5,sub)
+ t('Read Interactive Prototype',114,222,14,ink,500,'left','Fraunces',208)
+ box(336,199,19,19,10,bg,edge,1.5)
+ box(110,243,256,1,0,line)
+ t('Creative Computing · 30 min',114,268,11.5,sub)
+ t('Complete Creative Computing',114,288,14,ink,500,'left','Fraunces',210)
+ t('Project 1',114,308,14,ink,500,'left','Fraunces')
+ box(336,274,19,19,10,bg,edge,1.5)
+ c.save();c.shadowColor='rgba(86,59,102,.07)';c.shadowBlur=36;c.shadowOffsetY=12
+ box(110,336,256,192,16,sel);c.restore()
+ t('General',122,360,12,sub)
+ t('Complete homework',122,382,16,ink,500,'left','Fraunces')
+ t('assignment',122,406,16,ink,500,'left','Fraunces')
+ box(330,360,21,21,11,paper,edge,1.5)
+ box(124,423,10,10,5,sel,sub,1.1)
+ path('M129 425V428L131.5 429.5',0,0,sub,1.1)
+ t('45 min',140,432,12,sub)
+ function badge(x,y,width,label,color){
+   box(x,y,width,20,8,paper)
+   center(label,x+width/2,y+14,11.5,token(color),600)
+ }
+ badge(188,418,62,'Medium','warning-ink')
+ badge(122,444,64,'Overdue','error-ink')
+ box(122,476,232,40,12,plum)
+ path('M195 491L203 496L195 501Z',0,0,paper,1,true)
+ center('Start focus',252,501,14,paper,600)
+}
+</script>

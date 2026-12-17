@@ -1,0 +1,121 @@
+{
+  "manifestVersion": 3,
+  "name": "Lavendays",
+  "namespace": "Lavendays",
+  "files": [
+    "assets/Reference/README.md",
+    "components/AgendaList/README.md",
+    "components/BottomNav/README.md",
+    "components/Button/README.md",
+    "components/DateStrip/README.md",
+    "components/ScreenHeader/README.md",
+    "components/StatusChip/README.md",
+    "components/SuggestionCard/README.md",
+    "components/SummaryStrip/README.md",
+    "components/TaskRow/README.md",
+    "components/TextField/README.md",
+    "components/UpNextCard/README.md",
+    "components/bundle.css",
+    "fonts/Fraunces-Variable.ttf",
+    "fonts/InstrumentSans-Bold.ttf",
+    "fonts/InstrumentSans-Medium.ttf",
+    "fonts/InstrumentSans-Regular.ttf",
+    "fonts/InstrumentSans-SemiBold.ttf",
+    "tokens.css"
+  ],
+  "libraries": [],
+  "components": [
+    {
+      "name": "AgendaList",
+      "group": "Lists",
+      "summary": "A surface card listing the rest of the day: Fraunces titles on the left, times on the right, hairline rules between."
+    },
+    {
+      "name": "BottomNav",
+      "group": "Navigation",
+      "summary": "The app's three destinations: Today, Calendar, Tasks."
+    },
+    {
+      "name": "Button",
+      "group": "Actions",
+      "summary": "Buttons in three weights: primary (one per screen), secondary and text."
+    },
+    {
+      "name": "DateStrip",
+      "group": "Navigation",
+      "summary": "A week strip for picking a day: weekday over day number, the selected day ringed in action."
+    },
+    {
+      "name": "ScreenHeader",
+      "group": "Layout",
+      "summary": "The top of every main tab: a Fraunces display title over a plain date or context line."
+    },
+    {
+      "name": "StatusChip",
+      "group": "Feedback",
+      "summary": "A pill that states a task or plan status with an icon, a tint and a word."
+    },
+    {
+      "name": "SuggestionCard",
+      "group": "Cards",
+      "summary": "A surface card that asks one question and offers one action."
+    },
+    {
+      "name": "SummaryStrip",
+      "group": "Cards",
+      "summary": "A surface card that splits two or three quick stats with hairline dividers."
+    },
+    {
+      "name": "TaskRow",
+      "group": "Lists",
+      "summary": "A single task in its own card with a checkbox, title and time."
+    },
+    {
+      "name": "TextField",
+      "group": "Inputs",
+      "summary": "An outlined field with the label sitting in the top edge."
+    },
+    {
+      "name": "UpNextCard",
+      "group": "Cards",
+      "summary": "The one highlighted card on Today: the next task, on a selection fill with no shadow."
+    }
+  ],
+  "assetGroups": [
+    {
+      "name": "Reference",
+      "tile": "l",
+      "order": [
+        "lavendays-board.png",
+        "lavendays-reference.png"
+      ],
+      "files": [
+        {
+          "path": "assets/Reference/lavendays-board.png",
+          "id": "99b862a6b35d479beadcb948449ff95a"
+        },
+        {
+          "path": "assets/Reference/lavendays-reference.png",
+          "id": "1e3e2dc87bc366cd41e603900f13394b"
+        }
+      ]
+    }
+  ],
+  "storage": {
+    "files": {
+      "assets/Reference/lavendays-board.png": {
+        "store": "blob",
+        "id": "99b862a6b35d479beadcb948449ff95a",
+        "bytes": 526163,
+        "type": "image/png"
+      },
+      "assets/Reference/lavendays-reference.png": {
+        "store": "blob",
+        "id": "1e3e2dc87bc366cd41e603900f13394b",
+        "bytes": 902393,
+        "type": "image/png"
+      }
+    },
+    "blobBytesUsed": 1428556
+  }
+}

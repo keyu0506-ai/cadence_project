@@ -4,6 +4,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import '../../core/design_system/lavendays.dart';
+import '../../core/widgets/check_in_widgets.dart';
 import '../tasks/tasks_provider.dart';
 
 String checkInDate(DateTime date) =>
@@ -16,12 +18,15 @@ const moodOptions = [
   'Tired',
   'Motivated',
 ];
+const qualityFaces = ['😫', '🙁', '🙂', '😌', '🤩'];
+const moodFaces = ['🧘', '⚡', '☁️', '😣', '🥱', '💪'];
 const qualityOptions = ['Rough', 'Light', 'Okay', 'Good', 'Deep'];
 
 class DailyCheckIn {
   DailyCheckIn({
     required this.sleepMinutes,
     this.wakeMinutes,
+    this.savedAt,
     required this.quality,
     required Set<String> moods,
   }) : moods = Set.unmodifiable(moods) {
@@ -30,11 +35,11 @@ class DailyCheckIn {
         sleepMinutes > 1440 ||
         quality < 1 ||
         quality > 5 ||
-        moods.isEmpty ||
         !moods.every(moodOptions.contains)) {
       throw const FormatException('Invalid check-in');
     }
   }
+  final DateTime? savedAt;
   final int sleepMinutes;
   final int? wakeMinutes;
   final int quality;
@@ -51,6 +56,7 @@ class DailyCheckIn {
       'Tired': .1,
       'Motivated': .8,
     };
+    if (moods.isEmpty) return (.45 * sleep + .35 * ((quality - 1) / 4)) / .8;
     final mood =
         moods.map((m) => weights[m]!).reduce((a, b) => a + b) / moods.length;
     return .45 * sleep + .35 * ((quality - 1) / 4) + .20 * mood;
@@ -99,6 +105,7 @@ class DailyCheckIn {
       throw const FormatException('Invalid wake-up time');
     }
     return DailyCheckIn(
+      savedAt: (data['savedAt'] as Timestamp?)?.toDate(),
       wakeMinutes: data['wakeMinutes'] as int?,
       sleepMinutes: data['sleepMinutes'] as int,
       quality: data['quality'] as int,
@@ -123,7 +130,9 @@ class FirestoreCheckIns implements CheckInRepository {
       .map((doc) => doc.exists ? DailyCheckIn.fromMap(doc.data()!) : null);
   @override
   Future<void> save(String user, String date, DailyCheckIn entry) =>
-      _doc(user, date).set(entry.toMap()).timeout(const Duration(seconds: 20));
+      _doc(user, date)
+          .set({...entry.toMap(), 'savedAt': FieldValue.serverTimestamp()})
+          .timeout(const Duration(seconds: 20));
 }
 
 final checkInRepositoryProvider = Provider<CheckInRepository>(
@@ -144,7 +153,10 @@ final checkInProvider = StreamProvider.autoDispose
     });
 
 class CheckInScreen extends ConsumerWidget {
-  const CheckInScreen({super.key});
+  const CheckInScreen({super.key, this.embedded = false});
+
+  final bool embedded;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final date =
@@ -152,46 +164,52 @@ class CheckInScreen extends ConsumerWidget {
         checkInDate(DateTime.now());
     final user = ref.watch(taskUserIdProvider);
     final entry = ref.watch(checkInProvider(date));
-    return Theme(
-      data: ThemeData.dark(useMaterial3: true).copyWith(
-        colorScheme: const ColorScheme.dark(
-          primary: Color(0xFFBCA1FF),
-          surface: Color(0xFF241D3C),
-        ),
-      ),
-      child: Builder(
-        builder: (context) => Container(
-          decoration: const BoxDecoration(
-            gradient: RadialGradient(
-              center: Alignment(-.8, -.9),
-              radius: 1.2,
-              colors: [Color(0xFF3C2B66), Color(0xFF141127)],
-              stops: [.0, .65],
+    final body = user == null
+        ? const Center(
+            child: Text(
+              'Sign in to save your check-in.',
+              style: Lavendays.body,
             ),
-          ),
-          child: user == null
-              ? const Center(
-                  child: Text(
-                    'Sign in to save your check-in.',
-                    style: TextStyle(color: Colors.white),
-                  ),
-                )
-              : entry.when(
-                  loading: () =>
-                      const Center(child: CircularProgressIndicator()),
-                  error: (_, _) => Center(
-                    child: TextButton(
-                      onPressed: () => ref.invalidate(checkInProvider(date)),
-                      child: const Text('Could not load check-in. Retry'),
-                    ),
-                  ),
-                  data: (value) => _CheckInForm(
-                    key: ValueKey('$user/$date'),
-                    user: user,
-                    date: date,
-                    initial: value,
-                  ),
+          )
+        : entry.when(
+            loading: () => const Center(child: CircularProgressIndicator()),
+            error: (_, _) => Center(
+              child: TextButton(
+                onPressed: () => ref.invalidate(checkInProvider(date)),
+                child: const Text('Could not load check-in. Retry'),
+              ),
+            ),
+            data: (value) => _CheckInForm(
+              key: ValueKey('$user/$date'),
+              user: user,
+              date: date,
+              initial: value,
+            ),
+          );
+    if (embedded) return body;
+    return Material(
+      color: Lavendays.canvas,
+      child: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: Lavendays.space5),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: BackButton(
+                  onPressed: () {
+                    if (Navigator.of(context).canPop()) {
+                      Navigator.of(context).pop();
+                    } else {
+                      GoRouter.maybeOf(context)?.go('/home');
+                    }
+                  },
                 ),
+              ),
+              Expanded(child: body),
+            ],
+          ),
         ),
       ),
     );
@@ -205,29 +223,47 @@ class _CheckInForm extends ConsumerStatefulWidget {
     required this.date,
     this.initial,
   });
+
   final String user;
   final String date;
   final DailyCheckIn? initial;
+
   @override
   ConsumerState<_CheckInForm> createState() => _CheckInFormState();
 }
 
 class _CheckInFormState extends ConsumerState<_CheckInForm> {
-  late double _minutes = (widget.initial?.sleepMinutes ?? 480).toDouble();
+  static const _wakeStart = 240;
+  static const _wakeEnd = 780;
+  late double _minutes = (widget.initial?.sleepMinutes ?? 450).toDouble();
   late int? _quality = widget.initial?.quality;
-  late int? _wakeMinutes = widget.initial?.wakeMinutes;
+  late int _wakeMinutes = widget.initial?.wakeMinutes ?? 600;
+  late int _wakeMinimum = math.min(_wakeStart, _wakeMinutes);
+  late int _wakeMaximum = math.max(_wakeEnd, _wakeMinutes);
   late final Set<String> _moods = {...?widget.initial?.moods};
+  late bool _editing = widget.initial == null;
+  DailyCheckIn? _confirmed;
+  int _step = 0;
   bool _busy = false;
   String? _message;
-  Future<void> _save() async {
+
+  void _changeStep(int step) => setState(() {
+    _step = step;
+    _message = null;
+  });
+
+  void _continue() {
     if (_busy) return;
-    if (_quality == null || _moods.isEmpty || _wakeMinutes == null) {
-      setState(
-        () => _message =
-            'Choose wake-up time, sleep quality and at least one mood.',
-      );
-      return;
+    if (_step == 2 && _quality == null) {
+      setState(() => _message = 'Choose your sleep quality to continue.');
+    } else if (_step < CheckInStepLayout.totalSteps - 1) {
+      _changeStep(_step + 1);
+    } else {
+      _save();
     }
+  }
+
+  Future<void> _save() async {
     if (ref.read(taskUserIdProvider) != widget.user ||
         checkInDate(DateTime.now()) != widget.date) {
       setState(
@@ -239,554 +275,208 @@ class _CheckInFormState extends ConsumerState<_CheckInForm> {
       _busy = true;
       _message = null;
     });
+
     try {
+      final entry = DailyCheckIn(
+        sleepMinutes: _minutes.round(),
+        wakeMinutes: _wakeMinutes,
+        quality: _quality!,
+        moods: _moods,
+        savedAt: DateTime.now(),
+      );
       await ref
           .read(checkInRepositoryProvider)
-          .save(
-            widget.user,
-            widget.date,
-            DailyCheckIn(
-              sleepMinutes: _minutes.round(),
-              wakeMinutes: _wakeMinutes,
-              quality: _quality!,
-              moods: _moods,
-            ),
-          );
+          .save(widget.user, widget.date, entry);
       if (mounted) {
-        setState(
-          () => _message = 'Check-in saved. Your energy estimate is updated.',
-        );
+        setState(() {
+          _confirmed = entry;
+          _editing = false;
+        });
       }
-    } catch (_) {
+    } catch (error) {
+      final code = error is FirebaseException
+          ? error.code
+          : error.runtimeType.toString();
+      debugPrint('[CheckIn] Save failed ($code)');
       if (mounted) {
-        setState(
-          () => _message =
-              'Saving was not confirmed. Your answers are still here; please retry.',
-        );
+        setState(() {
+          _message = switch (error) {
+            FirebaseException(code: 'permission-denied') =>
+              'Firestore denied this save. Your answers are still here.',
+            FirebaseException(code: 'unauthenticated') =>
+              'Sign in again to save your check-in.',
+            TimeoutException() || FirebaseException(code: 'unavailable') =>
+              'Save not confirmed. Check your connection and try again.',
+            _ =>
+              'Save not confirmed. Your answers are still here. Please retry.',
+          };
+        });
       }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
   }
 
-  static const _muted = Color(0xFFBBB5CC);
-  static const _accent = Color(0xFFBCA3FF);
-  static const _gradient = LinearGradient(
-    colors: [Color(0xFFA98AF7), Color(0xFF7229DB)],
-  );
+  TimeOfDay _time(int minutes) =>
+      TimeOfDay(hour: minutes ~/ 60, minute: minutes % 60);
 
-  Widget _card(String title, IconData icon, Widget child) => Container(
-    width: double.infinity,
-    margin: const EdgeInsets.only(bottom: 24),
-    padding: const EdgeInsets.all(22),
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topLeft,
-        end: Alignment.bottomRight,
-        colors: [
-          Colors.white.withValues(alpha: .08),
-          Colors.white.withValues(alpha: .05),
-        ],
-      ),
-      border: Border.all(color: Colors.white.withValues(alpha: .13)),
-      borderRadius: BorderRadius.circular(28),
-    ),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Icon(icon, color: _accent, size: 20),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                title,
-                style: const TextStyle(
-                  color: _muted,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 20),
-        child,
-      ],
-    ),
-  );
-
-  Widget _qualityTile(int index) {
-    final selected = _quality == index + 1;
-    return Semantics(
-      selected: selected,
-      button: true,
-      label: 'Sleep quality: ${qualityOptions[index]}',
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(21),
-          onTap: () => setState(() => _quality = index + 1),
-          child: Ink(
-            decoration: BoxDecoration(
-              gradient: selected
-                  ? const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFF52426F), Color(0xFF372459)],
-                    )
-                  : null,
-              color: selected ? null : Colors.white.withValues(alpha: .055),
-              border: Border.all(
-                color: selected ? _accent : Colors.white.withValues(alpha: .12),
-              ),
-              borderRadius: BorderRadius.circular(21),
-            ),
-            padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 2),
-            child: Column(
-              children: [
-                Text(
-                  ['😴', '🙁', '🙂', '😌', '🤩'][index],
-                  style: const TextStyle(fontSize: 25),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  qualityOptions[index],
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    color: selected ? Colors.white : _muted,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+  Future<void> _pickWakeTime() async {
+    final picked = await showTimePicker(
+      context: context,
+      initialTime: _time(_wakeMinutes),
     );
-  }
-
-  Widget _moodChip(String mood) {
-    final selected = _moods.contains(mood);
-    final color = switch (mood) {
-      'Calm' => const Color(0xFF3DD4BE),
-      'Energized' => const Color(0xFFFF7399),
-      _ => _accent,
-    };
-    final icon = switch (mood) {
-      'Calm' => Icons.eco_rounded,
-      'Energized' => Icons.bolt_rounded,
-      'Foggy' => Icons.cloud_rounded,
-      'Stressed' => Icons.local_fire_department_rounded,
-      'Tired' => Icons.sentiment_very_dissatisfied_rounded,
-      _ => Icons.track_changes_rounded,
-    };
-    return FilterChip(
-      showCheckmark: false,
-      avatar: Icon(icon, size: 18, color: selected ? Colors.white : _muted),
-      label: Text(mood),
-      selected: selected,
-      labelStyle: TextStyle(
-        color: selected ? Colors.white : _muted,
-        fontSize: 15,
-        fontWeight: FontWeight.w700,
-      ),
-      backgroundColor: Colors.white.withValues(alpha: .06),
-      selectedColor: color.withValues(alpha: .16),
-      side: BorderSide(
-        color: selected ? color : Colors.white.withValues(alpha: .13),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      onSelected: (value) => setState(() {
-        if (value) {
-          _moods.add(mood);
-        } else {
-          _moods.remove(mood);
-        }
-      }),
-    );
+    if (mounted && picked != null) {
+      setState(() {
+        _wakeMinutes = picked.hour * 60 + picked.minute;
+        _wakeMinimum = math.min(_wakeStart, _wakeMinutes);
+        _wakeMaximum = math.max(_wakeEnd, _wakeMinutes);
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final energy = _quality != null && _moods.isNotEmpty
-        ? DailyCheckIn(
-            sleepMinutes: _minutes.round(),
-            quality: _quality!,
-            moods: _moods,
-          ).energy
-        : null;
-    return DefaultTextStyle(
-      style: const TextStyle(color: Colors.white, fontSize: 16, height: 1.4),
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(24, 20, 24, 28),
+    final saved = widget.initial ?? _confirmed;
+    if (!_editing && saved != null) {
+      return ListView(
+        padding: const EdgeInsets.symmetric(vertical: Lavendays.space3),
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              IconButton.filled(
-                tooltip: 'Back to Home',
-                onPressed: _busy ? null : () => context.go('/home'),
-                style: IconButton.styleFrom(
-                  backgroundColor: Colors.white.withValues(alpha: .09),
-                  foregroundColor: Colors.white,
-                  fixedSize: const Size(50, 50),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-                icon: const Icon(Icons.chevron_left_rounded),
-              ),
-              const Text(
-                'Daily check-in',
-                style: TextStyle(
-                  color: _muted,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: .09),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Icon(Icons.dark_mode_rounded, color: _accent),
-              ),
+          CheckInReceipt(
+            time: saved.savedAt == null
+                ? null
+                : TimeOfDay.fromDateTime(
+                    saved.savedAt!.toLocal(),
+                  ).format(context),
+            answers: [
+              if (saved.wakeMinutes != null)
+                '⏰ Woke ${_time(saved.wakeMinutes!).format(context)}',
+              '🛌 ${saved.sleepMinutes ~/ 60}h ${saved.sleepMinutes % 60}m',
+              '${qualityFaces[saved.quality - 1]} ${qualityOptions[saved.quality - 1]}',
+              if (saved.moods.isNotEmpty)
+                '${moodFaces[moodOptions.indexOf(saved.moods.first)]} ${saved.moods.join(', ')}',
             ],
+            onEdit: () => setState(() {
+              _editing = true;
+              _step = 0;
+              _minutes = saved.sleepMinutes.toDouble();
+              _wakeMinutes = saved.wakeMinutes ?? 600;
+              _wakeMinimum = math.min(_wakeStart, _wakeMinutes);
+              _wakeMaximum = math.max(_wakeEnd, _wakeMinutes);
+              _quality = saved.quality;
+              _moods
+                ..clear()
+                ..addAll(saved.moods);
+            }),
           ),
-          const SizedBox(height: 26),
-          const Text.rich(
-            TextSpan(
-              children: [
-                TextSpan(text: 'How did you\n'),
-                TextSpan(
-                  text: 'sleep & feel?',
-                  style: TextStyle(color: Color(0xFFC5B5FF)),
-                ),
-              ],
-            ),
-            style: TextStyle(
-              fontSize: 34,
-              height: 1.14,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -1.1,
-            ),
-          ),
-          const SizedBox(height: 14),
-          const Text(
-            'Takes 15 seconds. Your answers help estimate today’s energy and focus.',
-            style: TextStyle(color: _muted, fontSize: 17, height: 1.55),
-          ),
-          const SizedBox(height: 30),
-          AbsorbPointer(
-            absorbing: _busy,
-            child: Column(
-              children: [
-                _card(
-                  'HOURS SLEPT',
-                  Icons.bed_rounded,
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text.rich(
-                        TextSpan(
-                          children: [
-                            TextSpan(text: '${_minutes ~/ 60}'),
-                            const TextSpan(
-                              text: 'h ',
-                              style: TextStyle(fontSize: 20, color: _muted),
-                            ),
-                            TextSpan(
-                              text: (_minutes.round() % 60).toString().padLeft(
-                                2,
-                                '0',
-                              ),
-                            ),
-                            const TextSpan(
-                              text: 'm',
-                              style: TextStyle(fontSize: 20, color: _muted),
-                            ),
-                          ],
-                        ),
-                        style: const TextStyle(
-                          fontSize: 48,
-                          height: 1.1,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
-                      const Text(
-                        'Your sleep duration · Entered manually',
-                        style: TextStyle(color: _muted, fontSize: 14),
-                      ),
-                      const SizedBox(height: 12),
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 10,
-                          thumbColor: Colors.white,
-                          activeTrackColor: _accent,
-                          inactiveTrackColor: const Color(0xFF4B435D),
-                          activeTickMarkColor: Colors.transparent,
-                          inactiveTickMarkColor: Colors.transparent,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 15,
-                          ),
-                          overlayShape: const RoundSliderOverlayShape(
-                            overlayRadius: 22,
-                          ),
-                        ),
-                        child: Slider(
-                          value: _minutes,
-                          min: 0,
-                          max: 1440,
-                          divisions: 96,
-                          label: '${_minutes ~/ 60}h ${_minutes.round() % 60}m',
-                          onChanged: (v) => setState(() => _minutes = v),
-                        ),
-                      ),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          for (final label in ['0h', '6h', '12h', '18h', '24h'])
-                            Text(
-                              label,
-                              style: TextStyle(color: _muted, fontSize: 12),
-                            ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                _card(
-                  'WAKE-UP TIME',
-                  Icons.alarm_rounded,
-                  OutlinedButton.icon(
-                    icon: const Icon(Icons.schedule),
-                    label: Text(
-                      _wakeMinutes == null
-                          ? 'Choose wake-up time'
-                          : TimeOfDay(
-                              hour: _wakeMinutes! ~/ 60,
-                              minute: _wakeMinutes! % 60,
-                            ).format(context),
-                    ),
-                    onPressed: () async {
-                      final picked = await showTimePicker(
-                        context: context,
-                        initialTime: TimeOfDay(
-                          hour: (_wakeMinutes ?? 420) ~/ 60,
-                          minute: (_wakeMinutes ?? 420) % 60,
-                        ),
-                      );
-                      if (mounted && picked != null) {
-                        setState(
-                          () => _wakeMinutes = picked.hour * 60 + picked.minute,
-                        );
-                      }
-                    },
-                  ),
-                ),
-                _card(
-                  'SLEEP QUALITY',
-                  Icons.star_rounded,
-                  LayoutBuilder(
-                    builder: (context, constraints) {
-                      final columns =
-                          constraints.maxWidth >= 290 &&
-                              MediaQuery.textScalerOf(context).scale(11) < 16
-                          ? 5
-                          : 3;
-                      return Wrap(
-                        spacing: 10,
-                        runSpacing: 10,
-                        children: [
-                          for (var i = 0; i < 5; i++)
-                            SizedBox(
-                              width:
-                                  (constraints.maxWidth - (columns - 1) * 10) /
-                                  columns,
-                              child: _qualityTile(i),
-                            ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                _card(
-                  'HOW YOU FEEL RIGHT NOW',
-                  Icons.favorite_rounded,
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [for (final mood in moodOptions) _moodChip(mood)],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF30264B), Color(0xFF211B36)],
-              ),
-              border: Border.all(color: const Color(0xFF67518F)),
-              borderRadius: BorderRadius.circular(26),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 50,
-                  height: 50,
-                  decoration: BoxDecoration(
-                    gradient: _gradient,
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: const Icon(
-                    Icons.auto_fix_high_rounded,
-                    color: Colors.white,
-                  ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        energy == null
-                            ? 'Your daily focus estimate'
-                            : '$energy estimated energy',
-                        style: const TextStyle(fontWeight: FontWeight.w800),
-                      ),
-                      const SizedBox(height: 4),
-                      const Text(
-                        'Save your check-in to update your energy estimate and focus curve in Smart Plan.',
-                        style: TextStyle(
-                          color: _muted,
-                          fontSize: 14,
-                          height: 1.6,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 26),
-          if (_message != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: Text(_message!),
-            ),
-          Container(
-            decoration: BoxDecoration(
-              gradient: _gradient,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x447A31DF),
-                  blurRadius: 28,
-                  offset: Offset(0, 10),
-                ),
-              ],
-            ),
-            child: FilledButton.icon(
-              onPressed: _busy ? null : _save,
-              icon: _busy
-                  ? const SizedBox(
-                      width: 20,
-                      height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.check_rounded),
-              style: FilledButton.styleFrom(
-                backgroundColor: Colors.transparent,
-                disabledBackgroundColor: Colors.transparent,
-                foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(70),
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(24),
-                ),
-                textStyle: const TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              label: Text(_busy ? 'Saving…' : 'Save check-in'),
-            ),
-          ),
+          const SizedBox(height: Lavendays.space4),
+          FocusCurve(date: DateTime.parse(widget.date), saved: saved),
         ],
+      );
+    }
+    final sleepMin = math.min(180, widget.initial?.sleepMinutes ?? 180);
+    final sleepMax = math.max(660, widget.initial?.sleepMinutes ?? 660);
+    final standardSleep = sleepMin == 180 && sleepMax == 660;
+    final standardWakeRange =
+        _wakeMinimum == _wakeStart && _wakeMaximum == _wakeEnd;
+    final (icon, title, description, input) = switch (_step) {
+      0 => (
+        '⏰',
+        'When did you wake up?',
+        'Your focus curve starts here.',
+        CheckInTimeSlider(
+          readout: _time(_wakeMinutes).format(context),
+          value: _wakeMinutes.toDouble(),
+          minimum: _wakeMinimum.toDouble(),
+          maximum: _wakeMaximum.toDouble(),
+          divisions: standardWakeRange ? 36 : _wakeMaximum - _wakeMinimum,
+          labels: standardWakeRange
+              ? [
+                  for (final hour in [4, 7, 10, 13]) _hourLabel(context, hour),
+                ]
+              : [
+                  _time(_wakeMinimum).format(context),
+                  _time(_wakeMaximum).format(context),
+                ],
+          onChanged: (value) => setState(() => _wakeMinutes = value.round()),
+          onReadoutTap: _pickWakeTime,
+        ),
       ),
+      1 => (
+        '🛌',
+        'How long did you sleep?',
+        'Your best guess for last night.',
+        CheckInTimeSlider(
+          readout:
+              '${_minutes ~/ 60} h ${(_minutes.round() % 60).toString().padLeft(2, '0')} m',
+          value: _minutes,
+          minimum: sleepMin.toDouble(),
+          maximum: sleepMax.toDouble(),
+          divisions: standardSleep ? 16 : sleepMax - sleepMin,
+          labels: standardSleep
+              ? const ['3h', '5h', '7h', '9h', '11h']
+              : [
+                  for (final m in [sleepMin, sleepMax])
+                    '${m ~/ 60}h ${m % 60}m',
+                ],
+          onChanged: (value) => setState(() => _minutes = value),
+        ),
+      ),
+      2 => (
+        '🌙',
+        'How well did you sleep?',
+        null,
+        CheckInChoices(
+          labels: qualityOptions.reversed.toList(),
+          faces: qualityFaces.reversed.toList(),
+          selected: {if (_quality != null) qualityOptions[_quality! - 1]},
+          onTap: (label) => setState(() {
+            _quality = qualityOptions.indexOf(label) + 1;
+            _message = null;
+          }),
+        ),
+      ),
+      _ => (
+        '💭',
+        'How do you feel right now?',
+        'Pick any that fit, or skip.',
+        CheckInChoices(
+          labels: moodOptions,
+          faces: moodFaces,
+          grid: true,
+          selected: _moods,
+          onTap: _busy
+              ? null
+              : (m) => setState(() {
+                  if (!_moods.remove(m)) _moods.add(m);
+                }),
+        ),
+      ),
+    };
+
+    return CheckInStepLayout(
+      key: ValueKey(_step),
+      step: _step,
+      icon: icon,
+      title: title,
+      description: description,
+      onContinue: _continue,
+      onBack: _step > 0 ? () => _changeStep(_step - 1) : null,
+      message: _message,
+      saving: _busy,
+      child: input,
     );
   }
-}
 
-class CheckInSummary extends ConsumerWidget {
-  const CheckInSummary({super.key});
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final date =
-        ref.watch(localDateProvider).asData?.value ??
-        checkInDate(DateTime.now());
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF21183D),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: DefaultTextStyle(
-        style: const TextStyle(color: Colors.white, fontSize: 16),
-        child: ref
-            .watch(checkInProvider(date))
-            .when(
-              loading: () => const Text('Loading today\'s check-in…'),
-              error: (_, _) => TextButton(
-                onPressed: () => ref.invalidate(checkInProvider(date)),
-                child: const Text(
-                  'Could not load check-in. Retry',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-              data: (entry) => Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'YOUR CHECK-IN TODAY',
-                    style: TextStyle(
-                      color: Color(0xFFCBB8F5),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  if (entry == null)
-                    const Text('How did you sleep and feel today?')
-                  else ...[
-                    Text(
-                      '${entry.sleepMinutes ~/ 60}h ${entry.sleepMinutes % 60}m sleep · ${qualityOptions[entry.quality - 1]}',
-                    ),
-                    const SizedBox(height: 8),
-                    Text(entry.moods.join(' · ')),
-                    const SizedBox(height: 8),
-                    Text('Estimated energy: ${entry.energy}'),
-                  ],
-                  TextButton(
-                    onPressed: () => context.go('/check-in'),
-                    child: Text(
-                      entry == null ? 'Check in' : 'Edit check-in',
-                      style: const TextStyle(color: Color(0xFFD5C0FF)),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-      ),
-    );
+  String _hourLabel(BuildContext context, int hour) {
+    final localizations = MaterialLocalizations.of(context);
+    final time = TimeOfDay(hour: hour, minute: 0);
+    if (MediaQuery.alwaysUse24HourFormatOf(context)) {
+      return time.format(context);
+    }
+    final period = time.period == DayPeriod.am
+        ? localizations.anteMeridiemAbbreviation
+        : localizations.postMeridiemAbbreviation;
+    return '${localizations.formatDecimal(time.hourOfPeriod)} $period';
   }
 }
 
@@ -804,217 +494,67 @@ String focusTime(BuildContext context, double hour) {
 }
 
 class FocusCurve extends ConsumerWidget {
-  const FocusCurve({super.key, required this.date});
+  const FocusCurve({super.key, required this.date, this.saved});
   final DateTime date;
+  final DailyCheckIn? saved;
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final now = ref.watch(focusClockProvider).asData?.value ?? DateTime.now();
-    return Container(
-      padding: const EdgeInsets.all(20),
-      margin: const EdgeInsets.symmetric(vertical: 20),
-      decoration: BoxDecoration(
-        color: const Color(0xFF19132F),
-        borderRadius: BorderRadius.circular(24),
-      ),
-      child: DefaultTextStyle(
-        style: const TextStyle(color: Colors.white, fontSize: 14),
-        child: ref
-            .watch(checkInProvider(checkInDate(date)))
-            .when(
-              loading: () => const Text('Loading focus estimate…'),
-              error: (_, _) => TextButton(
-                onPressed: () =>
-                    ref.invalidate(checkInProvider(checkInDate(date))),
-                child: const Text(
-                  'Could not load focus estimate. Retry',
-                  style: TextStyle(color: Colors.white),
-                ),
-              ),
-              data: (entry) {
-                if (entry == null) {
-                  return const Text(
-                    'No check-in for this day. A focus estimate will appear after checking in.',
-                  );
-                }
-                if (entry.wakeMinutes == null) {
-                  return const Text(
-                    'Add wake-up time to this day’s check-in to see a focus estimate.',
-                  );
-                }
-                final start = entry.wakeHour;
-                final end = start + 16;
-                final current = checkInDate(now) == checkInDate(date)
-                    ? now.hour + now.minute / 60
-                    : null;
-                final nowOnChart =
-                    current != null && current >= start && current <= end
-                    ? current
-                    : null;
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Estimated focus',
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 17,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${entry.energy} energy · based on your check-in',
-                      style: const TextStyle(color: Color(0xFFD4C8EB)),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Recommended focus window: ${focusTime(context, entry.windowStart)} – ${focusTime(context, entry.windowEnd)}',
-                    ),
-                    const SizedBox(height: 16),
-                    Semantics(
-                      label:
-                          'Estimated focus. Recommended window ${focusTime(context, entry.windowStart)} to ${focusTime(context, entry.windowEnd)}. ${nowOnChart == null ? "" : "Now: ${focusTime(context, nowOnChart)}."}',
-                      child: SizedBox(
-                        height: 140,
-                        width: double.infinity,
-                        child: CustomPaint(
-                          painter: _FocusPainter(entry, nowOnChart),
-                        ),
-                      ),
-                    ),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        for (final hour in [start, start + 8, end])
-                          Flexible(
-                            child: Text(
-                              focusTime(context, hour),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                color: Color(0xFFD4C8EB),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Wake-up anchors the peak about 3 hours later. ${entry.energy} estimated energy suggests a ${entry.windowHours == 1.5 ? "90-minute" : "${entry.windowHours.toInt()}-hour"} window. A rule-based suggestion, not measured concentration.',
-                      style: const TextStyle(
-                        color: Color(0xFFD4C8EB),
-                        fontSize: 12,
-                      ),
-                    ),
-                    if (current != null && nowOnChart == null)
-                      const Padding(
-                        padding: EdgeInsets.only(top: 8),
-                        child: Text(
-                          'Current time is outside this wake-day chart.',
-                          style: TextStyle(
-                            color: Color(0xFFD4C8EB),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-      ),
-    );
-  }
-}
-
-class _FocusPainter extends CustomPainter {
-  _FocusPainter(this.entry, this.nowHour);
-  final DailyCheckIn entry;
-  final double? nowHour;
-  @override
-  void paint(Canvas canvas, Size size) {
-    double x(double hour) => size.width * (hour - entry.wakeHour) / 16;
-    double y(double hour) =>
-        22 + (size.height - 24) * (1 - entry.focusAt(hour));
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(
-        Rect.fromLTRB(
-          x(entry.windowStart),
-          20,
-          x(entry.windowEnd),
-          size.height,
-        ),
-        const Radius.circular(8),
-      ),
-      Paint()..color = const Color(0x447F55D9),
-    );
-    final path = Path();
-    for (var i = 0; i <= 160; i++) {
-      final hour = entry.wakeHour + i / 10;
-      if (i == 0) {
-        path.moveTo(x(hour), y(hour));
-      } else {
-        path.lineTo(x(hour), y(hour));
+    final key = checkInDate(date);
+    Widget chart(DailyCheckIn? entry) {
+      if (entry == null) {
+        return const Text(
+          'No check-in for this day. A focus estimate will appear after checking in.',
+        );
       }
-    }
-    final fill = Path.from(path)
-      ..lineTo(size.width, size.height)
-      ..lineTo(0, size.height)
-      ..close();
-    canvas.drawPath(
-      fill,
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x667F55D9), Color(0x007F55D9)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      path,
-      Paint()
-        ..color = const Color(0xFFC3A6FF)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
-    if (nowHour != null) {
-      final position = x(nowHour!);
-      canvas.drawLine(
-        Offset(position, 20),
-        Offset(position, size.height),
-        Paint()
-          ..color = const Color(0xFF7DE6D3)
-          ..strokeWidth = 1.5,
-      );
-      canvas.drawCircle(
-        Offset(position, y(nowHour!)),
-        4,
-        Paint()..color = const Color(0xFF7DE6D3),
-      );
-      final label = TextPainter(
-        text: const TextSpan(
-          text: 'Now',
-          style: TextStyle(
-            color: Color(0xFF7DE6D3),
-            fontSize: 12,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      label.paint(
-        canvas,
-        Offset(
-          (position - label.width / 2).clamp(
-            0.0,
-            math.max(0.0, size.width - label.width),
-          ),
-          0,
-        ),
+      if (entry.wakeMinutes == null) {
+        return const Text(
+          'Add wake-up time to this day’s check-in to see a focus estimate.',
+        );
+      }
+      final start = entry.wakeHour;
+      final elapsed = key == checkInDate(now)
+          ? now.hour + now.minute / 60 - start
+          : null;
+      final current = elapsed?.clamp(0.0, 16.0) ?? 0.0;
+      final samples = [
+        for (int i = 0; i <= 192; i++) entry.focusAt(start + i / 12),
+      ];
+      final first = (current * 12).ceil();
+      final upcoming = current < 16;
+      int peak = upcoming ? first : 0;
+      for (int i = peak + 1; i < samples.length; i++) {
+        if (samples[i] > samples[peak]) peak = i;
+      }
+      final from = math.max(current, math.min(15.0, peak / 12 - .5));
+      String clock(double offset) => focusTime(context, start + offset);
+      return FocusCard(
+        samples: samples,
+        peak: peak,
+        now: elapsed == null ? null : current / 16,
+        start: clock(0),
+        end: clock(16).replaceFirst(' (+1 day)', ''),
+        energy: entry.energy,
+        window: saved == null
+            ? 'Recommended focus window: ${clock(entry.windowStart - start)} – ${clock(entry.windowEnd - start)}'
+            : !upcoming
+            ? 'Today’s focus window has ended'
+            : 'Next best ${clock(from)}–${clock(math.min(16, from + 1))}',
+        showNow: elapsed != null && elapsed >= 0 && elapsed <= 16,
+        history: saved == null,
       );
     }
-  }
 
-  @override
-  bool shouldRepaint(covariant _FocusPainter old) =>
-      old.entry.score != entry.score ||
-      old.entry.wakeMinutes != entry.wakeMinutes ||
-      old.nowHour != nowHour;
+    if (saved != null) return chart(saved);
+    return ref
+        .watch(checkInProvider(key))
+        .when(
+          data: chart,
+          loading: () => const Text('Loading focus estimate…'),
+          error: (_, _) => TextButton(
+            onPressed: () => ref.invalidate(checkInProvider(key)),
+            child: const Text('Could not load focus estimate. Retry'),
+          ),
+        );
+  }
 }

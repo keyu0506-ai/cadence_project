@@ -210,6 +210,105 @@ void main() {
   );
 
   testWidgets(
+    'Changing work date hides a recommendation, shows it on the destination, and supports undo',
+    (tester) async {
+      final tomorrow = DateTime(today.year, today.month, today.day + 1);
+      final quiz = task('Quiz', days: 2);
+      final taskRepo = TestTaskRepository();
+      final checks = MemoryCheckIns();
+      final plans = MemoryPlans();
+      await taskRepo.saveTasks('user', [quiz]);
+      await checks.save('user', checkInDate(today), high);
+      await plans.save(
+        'user',
+        checkInDate(today),
+        DailyPlan(
+          taskIds: [quiz.id],
+          generatedAt: today,
+          inputs: '{}',
+          energy: 'High',
+        ),
+      );
+      final day = ValueNotifier(today);
+      addTearDown(day.dispose);
+      addTearDown(taskRepo.changes.close);
+      addTearDown(checks.changes.close);
+      addTearDown(plans.changes.close);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            taskUserIdProvider.overrideWithValue('user'),
+            taskRepositoryProvider.overrideWithValue(taskRepo),
+            checkInRepositoryProvider.overrideWithValue(checks),
+            planRepositoryProvider.overrideWithValue(plans),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer(
+                builder: (context, ref, _) {
+                  final tasks = ref.watch(tasksProvider).asData?.value ?? [];
+                  return ValueListenableBuilder(
+                    valueListenable: day,
+                    builder: (context, date, _) => SingleChildScrollView(
+                      child: DailyPlanView(
+                        key: ValueKey(date),
+                        date: date,
+                        today: today,
+                        tasks: tasks,
+                        onViewDate: (value) => day.value = value,
+                        taskBuilder: (task) => Text(task.title),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Future<void> moveQuiz() async {
+        await tester.tap(find.text('Change work date'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Choose a date'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byTooltip('Switch to input'));
+        await tester.pumpAndSettle();
+        await tester.enterText(
+          find.byType(TextFormField),
+          '${tomorrow.month}/${tomorrow.day}/${tomorrow.year}',
+        );
+        await tester.tap(find.text('OK'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Save work date'));
+        await tester.pumpAndSettle();
+      }
+
+      await moveQuiz();
+      expect(find.text('Quiz'), findsNothing);
+      expect(taskRepo.rows['user']![quiz.id]!.workDate, tomorrow);
+      expect(taskRepo.rows['user']![quiz.id]!.dueDate, quiz.dueDate);
+      await tester.tap(find.text('View day'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 FOCUS BLOCKS'), findsOneWidget);
+      expect(find.byKey(const ValueKey('plan-task-Quiz')), findsOneWidget);
+      expect(find.text('Quiz'), findsOneWidget);
+      await tester.tap(find.text('Undo'));
+      await tester.pumpAndSettle();
+      expect(find.text('Quiz'), findsNothing);
+      day.value = today;
+      await tester.pumpAndSettle();
+      expect(find.text('Quiz'), findsOneWidget);
+      await moveQuiz();
+      expect(find.text('Undo'), findsOneWidget);
+      await tester.pump(const Duration(seconds: 6));
+      await tester.pumpAndSettle();
+      expect(find.text('Undo'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
     'Only refresh reranks; persists on remount; failures preserve plan',
     (tester) async {
       tester.view.physicalSize = const Size(390, 1100);

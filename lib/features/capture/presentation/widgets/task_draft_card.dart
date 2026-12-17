@@ -229,7 +229,6 @@ class _TaskDraftCardState extends State<TaskDraftCard> {
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
                       labelText: 'Estimated duration (minutes)',
-                      helperText: 'Active working time; optional',
                     ),
                     validator: (value) =>
                         widget.selected ? validateDuration(value) : null,

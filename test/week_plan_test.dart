@@ -19,159 +19,154 @@ void main() {
         estimatedMinutes: minutes,
         isCompleted: done,
       );
-  testWidgets('Preview requires manual limit and save leaves today untouched', (
-    tester,
-  ) async {
-    final now = taskDate(DateTime.now());
-    if (now.weekday == DateTime.sunday) return;
-    final repo = MemoryPlans();
-    final preserved = DailyPlan(
-      taskIds: ['reserved'],
-      generatedAt: now,
-      inputs: '',
-      energy: 'High',
-    );
-    repo.values['user/${checkInDate(now)}'] = preserved;
-    final tomorrow = DateTime(now.year, now.month, now.day + 1);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          taskUserIdProvider.overrideWithValue('user'),
-          planRepositoryProvider.overrideWithValue(repo),
-          checkInProvider(
-            checkInDate(now),
-          ).overrideWith((ref) => Stream.value(checkIn)),
-        ],
-        child: MaterialApp(
-          home: Scaffold(
-            body: WeekPlanButton(
-              today: now,
-              tasks: [
-                Task(id: 'reserved', title: 'Reserved', dueDate: tomorrow),
-                Task(
-                  id: 'next',
-                  title: 'Next',
-                  dueDate: tomorrow,
-                  estimatedMinutes: 30,
-                ),
-              ],
+  testWidgets(
+    'One click rebuilds today and shows persisted unscheduled tasks',
+    (tester) async {
+      final now = taskDate(DateTime.now());
+      final repo = MemoryPlans();
+      repo.values['user/${checkInDate(now)}'] = DailyPlan(
+        taskIds: ['old'],
+        generatedAt: now,
+        inputs: '',
+        energy: 'High',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            taskUserIdProvider.overrideWithValue('user'),
+            planRepositoryProvider.overrideWithValue(repo),
+            checkInProvider(
+              checkInDate(now),
+            ).overrideWith((ref) => Stream.value(checkIn)),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: WeekPlanButton(
+                today: now,
+                tasks: [
+                  Task(id: 'urgent', title: 'Urgent', dueDate: now),
+                  Task(
+                    id: 'huge',
+                    title: 'Huge task',
+                    dueDate: now,
+                    estimatedMinutes: 900,
+                  ),
+                ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Plan rest of week'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Preview'));
-    await tester.pumpAndSettle();
-    expect(find.text('Enter 1–1440 minutes'), findsOneWidget);
-    await tester.enterText(find.byKey(const ValueKey('weekly-limit')), '60');
-    await tester.tap(find.text('Preview'));
-    await tester.pumpAndSettle();
-    expect(find.text('Review weekly plan'), findsOneWidget);
-    expect(repo.writes, 0);
-    await tester.tap(find.text('Save weekly plan'));
-    await tester.pumpAndSettle();
-    expect(repo.values['user/${checkInDate(now)}'], same(preserved));
-    expect(repo.values['user/${checkInDate(tomorrow)}']!.taskIds, ['next']);
-    expect(
-      repo
-          .values['user/${checkInDate(tomorrow)}']!
-          .weekInfo['workLimitMinutes'],
-      60,
-    );
-    await tester.pumpWidget(const SizedBox());
-    await repo.changes.close();
-  });
-
-  test('Preserves today, assigns once, respects deadlines and work limits', () {
-    final result = buildRemainingWeek(
-      today: today,
-      checkIn: checkIn,
-      reservedToday: {'today'},
-      workLimitMinutes: 60,
-      tasks: [
-        task('today'),
-        task('done', done: true),
-        task('overdue', day: 27),
-        task('urgent', day: 29, minutes: 60),
-        task('large', minutes: 90),
-        task('a'),
-        task('b', minutes: null),
-        task('c'),
-        task('later', day: 35),
-      ],
-    );
-    expect(result.plans.keys, [
-      '2026-10-29',
-      '2026-10-30',
-      '2026-10-31',
-      '2026-11-01',
-    ]);
-    final ids = result.plans.values.expand((p) => p.taskIds).toList();
-    expect(ids.toSet().length, ids.length);
-    expect(ids, containsAll(['urgent', 'a', 'b', 'c']));
-    expect(ids, isNot(contains('today')));
-    expect(ids, isNot(contains('done')));
-    expect(result.plans['2026-10-29']!.taskIds, ['urgent']);
-    expect(
-      result.unassigned.map((t) => t.id),
-      containsAll(['overdue', 'large']),
-    );
-    for (final plan in result.plans.values) {
-      expect(plan.taskIds.length, lessThanOrEqualTo(5));
-      expect(
-        plan.durations.values.fold<int>(0, (a, b) => a + b),
-        lessThanOrEqualTo(60),
       );
-      expect(plan.weekInfo['workLimitMinutes'], 60);
-    }
-  });
-  test('Five-task cap and Sunday boundary', () {
-    final result = buildRemainingWeek(
-      today: DateTime(2026, 10, 31),
-      checkIn: checkIn,
-      reservedToday: {},
-      workLimitMinutes: 300,
-      tasks: List.generate(8, (i) => task('$i', day: 32)),
-    );
-    expect(result.plans.length, 1);
-    expect(result.plans.values.single.taskIds.length, 5);
-    expect(result.unassigned.length, 3);
-    expect(
-      buildRemainingWeek(
-        today: DateTime(2026, 11, 1),
-        tasks: [],
-        checkIn: checkIn,
-        reservedToday: {},
-        workLimitMinutes: 60,
-      ).plans,
-      isEmpty,
-    );
-  });
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Plan rest of the week'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(find.byType(TextFormField), findsNothing);
+      expect(repo.values['user/${checkInDate(now)}']!.taskIds, ['urgent']);
+      expect(find.text('1 tasks unscheduled'), findsOneWidget);
+      expect(find.textContaining('Huge task —'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await repo.changes.close();
+    },
+  );
   test(
-    'Missing duration uses 30 minutes and oversized tasks remain unscheduled',
+    'Includes overdue and distant deadlines; balances equal work across today to Sunday',
     () {
       final result = buildRemainingWeek(
         today: today,
         checkIn: checkIn,
-        reservedToday: {},
-        workLimitMinutes: 20,
+        tasks: [
+          task('overdue', day: 27),
+          task('complete', done: true),
+          ...List.generate(9, (i) => task('next-$i', day: 40)),
+        ],
+      );
+      expect(result.plans.length, 5);
+      expect(result.plans.values.first.taskIds.first, 'overdue');
+      expect(result.plans.values.map((p) => p.taskIds.length), everyElement(2));
+      final ids = result.plans.values.expand((p) => p.taskIds).toList();
+      expect(ids.toSet().length, 10);
+      expect(ids, isNot(contains('complete')));
+      expect(result.unassigned, isEmpty);
+    },
+  );
+  test(
+    'Weekly recommendations reserve capacity for work dates and skip pinned tasks',
+    () {
+      final friday = DateTime(2026, 10, 30);
+      final pinned = Task(
+        id: 'pinned',
+        title: 'Pinned',
+        dueDate: today,
+        workDate: friday,
+        estimatedMinutes: 780,
+      );
+      final result = buildRemainingWeek(
+        today: today,
+        checkIn: checkIn,
+        tasks: [
+          Task.fromMap(pinned.id, pinned.toMap()),
+          ...List.generate(5, (i) => task('auto-$i')),
+        ],
+      );
+      expect(result.plans[checkInDate(friday)]!.taskIds, isEmpty);
+      expect(
+        result.plans.values.expand((plan) => plan.taskIds),
+        unorderedEquals(List.generate(5, (i) => 'auto-$i')),
+      );
+      expect(workScheduledFor([pinned], friday), [pinned]);
+      expect(result.unassigned, isEmpty);
+    },
+  );
+  test(
+    'Sunday includes today, enforces five slots and spills overdue to unassigned',
+    () {
+      final result = buildRemainingWeek(
+        today: DateTime(2026, 11, 1),
+        checkIn: checkIn,
+        tasks: List.generate(8, (i) => task('$i', day: 27)),
+      );
+      expect(result.plans.length, 1);
+      expect(result.plans.values.single.taskIds.length, 5);
+      expect(result.unassigned.length, 3);
+    },
+  );
+  test(
+    'Durations and breaks fit by 22:00, including exact boundary and default',
+    () {
+      final result = buildRemainingWeek(
+        today: DateTime(2026, 11, 1),
+        checkIn: checkIn,
+        tasks: [
+          task('a', minutes: 740),
+          task('b', minutes: 30),
+          task('c', minutes: 1),
+          task('huge', minutes: 781),
+        ],
+      );
+      final plan = result.plans.values.single;
+      expect(plan.taskIds, ['a', 'b']);
+      expect(540 + plan.durations.values.reduce((a, b) => a + b) + 10, 1320);
+      expect(result.unassigned.map((t) => t.id), containsAll(['c', 'huge']));
+      final fallback = buildRemainingWeek(
+        today: today,
+        checkIn: checkIn,
         tasks: [task('unknown', minutes: null)],
       );
-      expect(result.plans.values.every((p) => p.taskIds.isEmpty), isTrue);
-      expect(result.unassigned.single.id, 'unknown');
-      expect(
-        () => buildRemainingWeek(
-          today: today,
-          checkIn: checkIn,
-          reservedToday: {},
-          workLimitMinutes: 0,
-          tasks: [],
-        ),
-        throwsArgumentError,
+      expect(fallback.plans.values.first.durations['unknown'], 30);
+    },
+  );
+  test(
+    'Prefers deadlines but retains late tasks when on-time capacity is full',
+    () {
+      final result = buildRemainingWeek(
+        today: today,
+        checkIn: checkIn,
+        tasks: List.generate(7, (i) => task('$i', day: 28)),
       );
+      expect(result.plans.values.first.taskIds.length, 5);
+      expect(result.plans.values.expand((p) => p.taskIds).length, 7);
+      expect(result.unassigned, isEmpty);
     },
   );
 }

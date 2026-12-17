@@ -171,7 +171,22 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
           .read(taskRepositoryProvider)
           .saveTasks(userId, selected.map((draft) => draft.confirm()).toList());
       if (!mounted) return;
-      if (ref.read(taskUserIdProvider) == userId) context.go('/home');
+      if (ref.read(taskUserIdProvider) == userId) {
+        final router = GoRouter.of(context);
+        _textController.clear();
+        setState(() {
+          _mode = _CaptureMode.photo;
+          _image = null;
+          _imageError = null;
+          _extractionError = null;
+          _hasExtracted = false;
+          _drafts = [];
+          _selected.clear();
+        });
+        if (router.routeInformationProvider.value.uri.path == '/capture') {
+          router.go('/home');
+        }
+      }
     } on TimeoutException {
       if (mounted) {
         setState(
@@ -299,28 +314,7 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
                     style: const TextStyle(color: Color(0xFFB3261E)),
                   ),
                 ),
-              Container(
-                padding: const EdgeInsets.all(16),
-                margin: const EdgeInsets.only(top: 4, bottom: 20),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF0EAFC),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: const Color(0xFFE3D7FC)),
-                ),
-                child: const Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(Icons.auto_awesome_rounded, color: Color(0xFF7B3BE5)),
-                    SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Review each task’s subject and deadline. Tap the pencil to edit details. Selected tasks need a date and will appear on Home after saving.',
-                        style: TextStyle(color: Color(0xFF766C8D), height: 1.5),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              const SizedBox(height: 12),
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
@@ -352,19 +346,13 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
                   label: Text(
                     _confirmed
                         ? 'Saving…'
-                        : 'Add ${_selected.length} to my schedule',
+                        : 'Add ${_selected.length} to backlog',
                     style: const TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Confirmed tasks are saved to your account.',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Color(0xFF766C8D)),
               ),
             ],
           ),
@@ -608,14 +596,6 @@ class _CaptureScreenState extends ConsumerState<CaptureScreen> {
                                         ? 'Extracting…'
                                         : 'Extract tasks',
                                   ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              const Text(
-                                'AI analyzes your input. Review tasks before saving.',
-                                style: TextStyle(
-                                  color: Color(0xFFB5ABCF),
-                                  fontSize: 12,
                                 ),
                               ),
                             ],

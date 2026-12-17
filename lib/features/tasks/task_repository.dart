@@ -5,6 +5,8 @@ abstract interface class TaskRepository {
   Stream<List<Task>> watchTasks(String userId);
   Future<void> saveTasks(String userId, List<Task> tasks);
   Future<void> deleteTask(String userId, String taskId);
+  Future<void> setWorkDate(String userId, Task task, DateTime? date);
+  Future<void> setCompletion(String userId, String taskId, bool completed);
 }
 
 class FirestoreTaskRepository implements TaskRepository {
@@ -12,8 +14,29 @@ class FirestoreTaskRepository implements TaskRepository {
   final FirebaseFirestore _firestore;
 
   @override
+  Future<void> setCompletion(String userId, String taskId, bool completed) =>
+      _tasks(userId)
+          .doc(taskId)
+          .update({'isCompleted': completed})
+          .timeout(const Duration(seconds: 20));
+
+  @override
   Future<void> deleteTask(String userId, String taskId) =>
       _tasks(userId).doc(taskId).delete().timeout(const Duration(seconds: 20));
+
+  @override
+  Future<void> setWorkDate(String userId, Task task, DateTime? date) {
+    final document = _tasks(userId).doc(task.id);
+    return _firestore.runTransaction<void>((transaction) async {
+      final data = (await transaction.get(document)).data();
+      if (data == null || data['workDate'] != task.toMap()['workDate']) {
+        throw StateError('The task work date changed.');
+      }
+      transaction.update(document, {
+        'workDate': date == null ? FieldValue.delete() : taskDateKey(date),
+      });
+    });
+  }
 
   CollectionReference<Map<String, dynamic>> _tasks(String userId) {
     if (userId.isEmpty) throw ArgumentError('A signed-in user is required.');

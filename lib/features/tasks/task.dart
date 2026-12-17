@@ -35,6 +35,9 @@ TaskDifficulty parseDifficulty(Object? value) {
 
 DateTime taskDate(DateTime date) => DateTime(date.year, date.month, date.day);
 
+String taskDateKey(DateTime date) =>
+    '${date.year.toString().padLeft(4, '0')}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+
 class TaskDraft {
   const TaskDraft({
     required this.id,
@@ -77,6 +80,7 @@ class Task {
     required this.id,
     required String title,
     required DateTime dueDate,
+    DateTime? workDate,
     String? notes,
     String? subject,
     this.difficulty = TaskDifficulty.medium,
@@ -84,6 +88,7 @@ class Task {
     this.estimatedMinutes,
   }) : title = title.trim(),
        dueDate = taskDate(dueDate),
+       workDate = workDate == null ? null : taskDate(workDate),
        notes = notes == null || notes.trim().isEmpty ? null : notes.trim(),
        subject = subject == null || subject.trim().isEmpty
            ? null
@@ -94,6 +99,7 @@ class Task {
   final String id;
   final String title;
   final DateTime dueDate;
+  final DateTime? workDate;
   final String? notes;
   final String? subject;
   final TaskDifficulty difficulty;
@@ -101,8 +107,8 @@ class Task {
   final int? estimatedMinutes;
   Map<String, dynamic> toMap() => {
     'title': title,
-    'dueDate':
-        '${dueDate.year.toString().padLeft(4, '0')}-${dueDate.month.toString().padLeft(2, '0')}-${dueDate.day.toString().padLeft(2, '0')}',
+    'dueDate': taskDateKey(dueDate),
+    if (workDate != null) 'workDate': taskDateKey(workDate!),
     'notes': notes,
     'subject': subject,
     'difficulty': difficulty.name,
@@ -113,6 +119,11 @@ class Task {
   factory Task.fromMap(String id, Map<String, dynamic> data) {
     final title = data['title'];
     final date = data['dueDate'];
+    final work = data['workDate'];
+    final workDate = work is String ? DateTime.tryParse(work) : null;
+    if (work != null && (workDate == null || taskDateKey(workDate) != work)) {
+      throw const FormatException('Invalid work date.');
+    }
     final notes = data['notes'];
     final subject = data['subject'];
     final difficulty = parseDifficulty(data['difficulty']);
@@ -134,6 +145,7 @@ class Task {
       id: id,
       title: title,
       dueDate: parsed,
+      workDate: workDate,
       notes: notes as String?,
       subject: subject as String?,
       difficulty: difficulty,
